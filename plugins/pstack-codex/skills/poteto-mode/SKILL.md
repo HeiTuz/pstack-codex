@@ -1,6 +1,6 @@
 ---
 name: poteto-mode
-description: "poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Activate only with $poteto-mode or $pstack-codex:poteto-mode as the first token."
+description: "poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Activate explicitly with $poteto-mode or through $pp, including qualified forms."
 ---
 
 # Poteto mode
@@ -10,6 +10,8 @@ All delegation, lifecycle, isolation, history, connector, and capability behavio
 ## Codex session lifecycle
 
 An explicit invocation must appear first after whitespace in the user prompt. Accept `$poteto-mode`, `$pstack-codex:poteto-mode`, or a Codex Markdown skill link with either exact label. The link must target a normalized absolute local path ending in `/skills/poteto-mode/SKILL.md`. A plain token must end at whitespace or the end of the prompt. This explicit invocation applies the complete skill on the activation turn. A trusted bundled hook records only session-scoped activation metadata for later turns. Casual mentions, quoted examples, and the words “poteto mode” do not activate it.
+
+The Codex-only [Persistent Poteto](../pp/SKILL.md) command `$pp` invokes this same workflow with a sustained-work policy. Follow the PP skill for its activation-only message and native mode status. Sending `$poteto-mode` again switches to ordinary Poteto Mode.
 
 The exact phrase `disable $poteto-mode` opts the current session out. It removes only that session's state. Session end is advisory because Codex can resume the same session. State expires through the bundled versioned TTL collector instead.
 

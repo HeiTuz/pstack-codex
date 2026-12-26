@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs, realpathSync } from "node:fs";
 import path from "node:path";
@@ -10,8 +11,8 @@ export const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const DISABLE_PHRASE = "disable $poteto-mode";
 export const CLEANUP_CONCURRENCY = 16;
 
-const ACTIVATION = /^\s*\$(?:pstack-codex:)?poteto-mode(?:\s|$)/u;
-const LINKED_ACTIVATION = /^\s*\[\$(?:pstack-codex:)?poteto-mode\]\((\/[^()\\\x00-\x1f]+\/skills\/poteto-mode\/SKILL\.md)\)(?:\s|$)/u;
+const ACTIVATION = /^\s*\$(?:pstack-codex:)?(poteto-mode|pp)(?:\s|$)/u;
+const LINKED_ACTIVATION = /^\s*\[\$(?:pstack-codex:)?(poteto-mode|pp)\]\((\/(?:[^()\\\x00-\x1f]+\/)?skills\/\1\/SKILL\.md)\)(?:\s|$)/u;
 const DISABLE = /^\s*disable \$poteto-mode[.!]?\s*$/iu;
 const MAX_SESSION_ID_LENGTH = 512;
 
@@ -36,10 +37,15 @@ export function projectFingerprint(cwd) {
 export function classifyPrompt(prompt) {
   if (typeof prompt !== "string") return "inactive";
   if (DISABLE.test(prompt)) return "disable";
-  if (ACTIVATION.test(prompt)) return "activate";
-  const skillPath = LINKED_ACTIVATION.exec(prompt)?.[1];
-  if (skillPath && path.posix.normalize(skillPath) === skillPath) return "activate";
-  return "inactive";
+  if (prompt.trim() === "disable $pp") return "disable-pp";
+  // Some clients consume the slash command in the composer. Others forward it.
+  const content = prompt.replace(/^\s*\/persistent[ \t]+/u, "");
+  const match = ACTIVATION.exec(content) ?? LINKED_ACTIVATION.exec(content);
+  if (!match) return "inactive";
+  const [, skill, skillPath] = match;
+  if (content !== prompt && skill !== "pp") return "inactive";
+  if (skillPath && path.posix.normalize(skillPath) !== skillPath) return "inactive";
+  return skill === "pp" ? "activate-pp" : "activate";
 }
 
 export function statePaths(pluginData, sessionId) {
@@ -50,6 +56,7 @@ export function statePaths(pluginData, sessionId) {
     root,
     state: path.join(root, "sessions", `${key}.json`),
     receipt: path.join(root, "receipts", `${key}.json`),
+    restore: path.join(root, "native", `${key}.json`),
   };
 }
 
@@ -112,7 +119,7 @@ export async function collectExpired(
   const fileSystem = options.fileSystem ?? fs;
   const concurrency = options.concurrency ?? CLEANUP_CONCURRENCY;
   const root = path.join(pluginData, "poteto-mode");
-  for (const directory of [path.join(root, "sessions"), path.join(root, "receipts")]) {
+  for (const directory of ["sessions", "receipts", "native"].map(name => path.join(root, name))) {
     let entries;
     try {
       entries = await fileSystem.readdir(directory, { withFileTypes: true });
@@ -146,6 +153,7 @@ export async function readActiveState({ pluginData, sessionId, cwd, now = Date.n
   if (
     state?.schema !== STATE_SCHEMA ||
     state?.active !== true ||
+    (state.mode !== undefined && state.mode !== "pp") ||
     state?.projectFingerprint !== fingerprint ||
     !Number.isFinite(updated) ||
     now - updated > ttlMs
@@ -158,24 +166,85 @@ export async function readActiveState({ pluginData, sessionId, cwd, now = Date.n
   return state;
 }
 
-function stateValue(fingerprint, now, createdAt) {
+function stateValue(fingerprint, now, createdAt, mode) {
   const timestamp = new Date(now).toISOString();
   return {
     schema: STATE_SCHEMA,
     active: true,
+    mode,
     createdAt: createdAt ?? timestamp,
     updatedAt: timestamp,
     projectFingerprint: fingerprint,
   };
 }
 
-function receiptValue(fingerprint, event, now) {
+function receiptValue(fingerprint, event, now, mode) {
   return {
     schema: STATE_SCHEMA,
     event,
+    mode,
     lastHookAt: new Date(now).toISOString(),
     projectFingerprint: fingerprint,
   };
+}
+
+function modeContext(state, session) {
+  if (state.mode === "pp") {
+    return `Persistent Poteto is active for this ${session}. Apply both $pp and $poteto-mode. Verify native Persistent mode separately before claiming it is on. Work through verification within the user's scope. On a bare activation, only acknowledge readiness.`;
+  }
+  return `Poteto Mode is active for this ${session}. Apply the $poteto-mode skill for this turn. Do not infer authority beyond the user request.`;
+}
+
+function nativeSetting({ session_id, turn_id, cwd }, { restore, expected } = {}) {
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  if (!uuid.test(session_id) || !uuid.test(turn_id) || !path.isAbsolute(cwd)) return {};
+  const script = fileURLToPath(new URL("./pp-native.py", import.meta.url));
+  const result = spawnSync("python3", ["-I", "-B", script], {
+    input: JSON.stringify({ session_id, turn_id, cwd, restore, expected }),
+    cwd: path.dirname(script), encoding: "utf8", timeout: 1250, killSignal: "SIGKILL", maxBuffer: 4096,
+  });
+  if (result.status !== 0) return {};
+  try {
+    return JSON.parse(result.stdout) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function nativeContext(result) {
+  switch (result.status) {
+    case "updated": return "Codex confirmed native Persistent for future turns. This does not confirm a change to the current turn.";
+    case "already": return "Codex reported native Persistent already selected for this thread.";
+    case "restored": return "Codex confirmed restoration of the previous reasoning effort for future turns.";
+    case "preserved": return "The model or effort changed independently. Left native settings alone.";
+    case "uncertain": return "Native Persistent could not be confirmed after the request. Previous effort saved. Check the host selector or send disable $pp to restore.";
+    default: return "Native Persistent could not be verified by this hook. If the host has not enabled it, suggest /persistent once.";
+  }
+}
+
+async function requestPersistent(input, targets, state, updateNative) {
+  const before = updateNative(input);
+  if (before.status !== "ready") return nativeContext(before);
+  const undo = { schema: STATE_SCHEMA, updatedAt: state.updatedAt,
+    projectFingerprint: state.projectFingerprint, restore: before.restore };
+  await atomicWrite(targets.restore, undo);
+  const result = updateNative(input, { expected: before.restore });
+  if (result.status === "preserved") await removeFile(targets.restore);
+  return nativeContext(["updated", "preserved"].includes(result.status) ? result : { status: "uncertain" });
+}
+
+async function restoreEffort(input, targets, undo, updateNative) {
+  if (!undo) return "Native settings were left alone. Do not claim that native Persistent was turned off.";
+  const result = updateNative(input, { restore: undo.restore });
+  if (["restored", "preserved"].includes(result.status)) {
+    await removeFile(targets.restore);
+    return nativeContext(result);
+  }
+  return "Restoration could not be verified. The previous effort was retained. Retry with disable $pp or check the host mode selector.";
+}
+
+function hookContext(event, additionalContext) {
+  return { hookSpecificOutput: { hookEventName: event, additionalContext } };
 }
 
 export async function handleHook(input, options = {}) {
@@ -191,48 +260,54 @@ export async function handleHook(input, options = {}) {
     await collectExpired(pluginData, now, ttlMs);
     return null;
   }
-  if (event === "SessionStart") {
-    if (!["resume", "compact"].includes(input?.source)) return null;
-    const current = await readActiveState({ pluginData, sessionId: input.session_id, cwd: input.cwd, now, ttlMs });
-    if (!current) return null;
-    return {
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        additionalContext: "Poteto Mode remains active for this resumed or compacted session. Apply the $poteto-mode skill. Do not infer authority beyond the user request.",
-      },
-    };
-  }
-  if (event !== "UserPromptSubmit") return null;
+  if (event !== "SessionStart" && event !== "UserPromptSubmit") return null;
+  if (event === "SessionStart" && !["resume", "compact"].includes(input.source)) return null;
 
-  const action = classifyPrompt(input.prompt);
-  if (action === "disable") {
-    await removeStateAndReceipt(targets);
+  const action = event === "UserPromptSubmit" ? classifyPrompt(input.prompt) : "inactive";
+  const activating = action === "activate" || action === "activate-pp";
+  if (activating) await collectExpired(pluginData, now, ttlMs);
+  const current = await readActiveState({ pluginData, sessionId: input.session_id, cwd: input.cwd, now, ttlMs });
+  const updateNative = options.nativeSetting ?? nativeSetting;
+  const saved = action !== "inactive" ? await readJson(targets.restore) : null;
+  const pending = saved?.schema === STATE_SCHEMA && saved.restore &&
+    now - Date.parse(saved.updatedAt) <= ttlMs ? saved : null;
+  const undo = pending?.projectFingerprint === fingerprint ? pending : null;
+  if (activating && !current) {
+    const other = await readJson(targets.state);
+    if ((other?.active && other.projectFingerprint !== fingerprint) || (pending && !undo)) {
+      return hookContext(event, "A different directory owns this session's saved mode. Apply this request only for the current turn. Native settings are unchanged.");
+    }
+  }
+  const pp = current?.mode === "pp";
+  if (action === "disable" || (action === "disable-pp" && (pp || undo))) {
+    const keepPoteto = action === "disable-pp" && current && (!pp || current.previousPoteto);
+    if (keepPoteto && pp) {
+      const state = stateValue(fingerprint, now, current.createdAt);
+      await writeStateAndReceipt(targets, state, receiptValue(fingerprint, event, now));
+    } else if (current && !keepPoteto) {
+      await removeStateAndReceipt(targets);
+    }
+    if (pp || undo) {
+      const workflow = keepPoteto ? "Ordinary Poteto Mode remains active." : "Poteto Mode is off.";
+      return hookContext(event, `The hook cleared Persistent Poteto. ${workflow} ${await restoreEffort(input, targets, undo, updateNative)}`);
+    }
     return null;
   }
-  if (action === "activate") {
-    await collectExpired(pluginData, now, ttlMs);
-    const current = await readActiveState({ pluginData, sessionId: input.session_id, cwd: input.cwd, now, ttlMs });
-    await writeStateAndReceipt(
-      targets,
-      stateValue(fingerprint, now, current?.createdAt),
-      receiptValue(fingerprint, event, now),
-    );
-    return {
-      hookSpecificOutput: {
-        hookEventName: "UserPromptSubmit",
-        additionalContext: "Poteto sticky receipt: trusted session hook persisted this mode. The skill supplies the activation-turn behavior.",
-      },
-    };
+  if (activating) {
+    const mode = action === "activate-pp" ? "pp" : undefined;
+    const state = stateValue(fingerprint, now, current?.createdAt, mode);
+    if (mode && current && (!pp || current.previousPoteto)) state.previousPoteto = true;
+    await writeStateAndReceipt(targets, state, receiptValue(fingerprint, event, now, mode));
+    let context = "The skill supplies the activation-turn behavior.";
+    if (mode === "pp") {
+      context = `${modeContext(state, "session")} ${await requestPersistent(input, targets, state, updateNative)}`;
+    } else if (pp) {
+      context += ` Switched to ordinary Poteto Mode. ${await restoreEffort(input, targets, undo, updateNative)}`;
+    }
+    return hookContext(event, `Poteto sticky receipt: trusted session hook persisted this mode. ${context}`);
   }
-
-  const current = await readActiveState({ pluginData, sessionId: input.session_id, cwd: input.cwd, now, ttlMs });
   if (!current) return null;
-  return {
-    hookSpecificOutput: {
-      hookEventName: "UserPromptSubmit",
-      additionalContext: "Poteto Mode is active for this session. Apply the $poteto-mode skill for this turn. Do not infer authority beyond the user request.",
-    },
-  };
+  return hookContext(event, modeContext(current, event === "SessionStart" ? "resumed or compacted session" : "session"));
 }
 
 export async function readHookInput(stream = process.stdin) {

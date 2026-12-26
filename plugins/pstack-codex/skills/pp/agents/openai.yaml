@@ -1,0 +1,6 @@
+interface:
+  display_name: "Persistent Poteto"
+  short_description: "Use Poteto Mode for sustained, verified work."
+  default_prompt: "$pp"
+policy:
+  allow_implicit_invocation: false

@@ -12,7 +12,7 @@ Fix the retry path and show that a second attempt writes exactly one row.
 Do not call a live payment service.
 ```
 
-This independent port tracks **pstack 0.15.51** in [cursor/plugins](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack). The core contains the same 60 skills and 22 playbooks. The [source lock](upstream.lock.json) records the exact Git tree. The port adapts tools, agents, session state and permissions for Codex.
+This independent port tracks **pstack 0.15.51** in [cursor/plugins](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack). The core contains all 60 upstream skills, 22 playbooks and one Codex extension, [Persistent Poteto](plugins/pstack-codex/skills/pp/SKILL.md). The [source lock](upstream.lock.json) records the official Git tree. The port adapts tools, agents, session state and permissions for Codex.
 
 ## Install
 
@@ -29,6 +29,7 @@ Start a new chat after installation. If another pstack port is enabled, disable 
 | What you need | Start a prompt with |
 | --- | --- |
 | Choose a playbook for a bug, feature, migration or investigation | `$poteto-mode` |
+| Use Poteto Mode for sustained work and request native Persistent | `$pp` |
 | Find a workflow without starting it | `$poteto-help` |
 | Trace runtime behavior or the history behind it | `$how` or `$why` |
 | Compare designs before implementation | `$architect` or `$arena` |
@@ -38,10 +39,25 @@ Start a new chat after installation. If another pstack port is enabled, disable 
 
 The official source marks 59 skills for explicit invocation. Only `$setup-pstack` permits implicit selection. Once invoked, Poteto Mode reads related workflows by relative path. See the [playbooks](plugins/pstack-codex/skills/poteto-mode/playbooks) and [sample prompts](plugins/pstack-codex/skills/poteto-help/references/recipes.md).
 
+## Persistent Poteto
+
+Send `$pp` alone to prepare the conversation. Send `$pp` with a task to begin immediately. Use `$pstack-codex:pp` if two plugins share the name. The workflow follows Poteto Mode through verification, within your original permissions and stopping conditions.
+
+```text
+$pp Find the flaky test, reproduce the failure and fix the cause.
+Run the affected suite twice and show the results.
+```
+
+**Native Persistent and the Poteto workflow have separate confirmations.** On a supported model, choose [`/persistent` in the desktop composer](https://learn.chatgpt.com/docs/app/slash-commands) and enter `$pp` plus your request to use both from the first turn. This also works when the desktop client runs its own server. Without a trusted hook, repeat `$pp` on each turn.
+
+The optional [native helper](plugins/pstack-codex/hooks/scripts/pp-native.py) runs only on explicit activation or restoration. It needs Python 3 with `websockets.sync.client` available under `python3 -I` and an existing private local [Codex app-server](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/README.md) socket. The server must own the active thread, directory and turn and advertise `persistent` for the current model. The helper checks the setting for future turns and requests it for later steps if supported. A request already in flight cannot change. If the helper is unavailable, Poteto still runs. The helper never starts a server, resumes a chat or changes the global model or defaults.
+
+Send `disable $pp` alone to leave the workflow. If ordinary Poteto was already active, it stays active. Send `disable $poteto-mode` to clear both. Before switching, the hook saves the previous effort and a fingerprint of the model and provider with the session metadata. It attempts restoration on explicit exit while the record is valid and the provider, model and Persistent selection still match. A pre-existing Persistent setting stays in place. If the server is unavailable, retry `disable $pp` in the original directory. After the 30-day record expires, use the host's reasoning selector.
+
 ## What changes on your machine
 
 - Installation registers the plugin. It does not install custom agent profiles, schedule tasks, select a model or authorize writes to GitHub.
-- **Session hooks are optional.** Review [the four events](plugins/pstack-codex/hooks/hooks.json) and their [Node.js handlers](plugins/pstack-codex/hooks/scripts) before granting trust in Codex. A leading `$poteto-mode` activates the mode for that turn. Trusted hooks can retain it for the same session and working directory for up to 30 days from activation. Send `disable $poteto-mode` by itself to clear it. Without a hook receipt, repeat the invocation as needed. The hook stores hashed session and path identifiers, event type and timestamps in plugin data. Prompt text is never written.
+- **Session hooks are optional.** Review [the four events](plugins/pstack-codex/hooks/hooks.json) and their [handlers](plugins/pstack-codex/hooks/scripts) before granting trust in Codex. A leading `$poteto-mode` or `$pp` activates the workflow for that turn. Trusted hooks can retain it for the same session and working directory for up to 30 days from activation. Send `disable $poteto-mode` by itself to clear either workflow. Without a hook receipt, repeat the invocation as needed. The hook stores hashed session and path identifiers, mode, event type and timestamps in plugin data. It never saves prompt text.
 - [Optional profiles](plugins/pstack-codex/skills/setup-pstack/SKILL.md) provide `pstack-poteto-agent` for delegated work and `pstack-comment-sicko` for comment reviews. Both inherit the parent model and reasoning effort by default. The setup tool checks existing TOML files with Python 3.11+. Project and user profiles are separate. Removing the plugin leaves profiles in place. Use `$setup-pstack` first if you want to remove owned profiles.
 - The reviewer proposes edits only. [Codex CLI 0.178.0 preserves parent sandbox permissions](https://github.com/openai/codex/blob/1009efd55b938f3e7c7e04d2ca19e4e54b2d389d/codex-rs/core/src/agent/role_tests.rs#L392-L429). When file writes must be blocked, start the parent with `codex --sandbox read-only --ask-for-approval never` before requesting the review.
 - The parent checks permissions before delegation, commits, pushes, messages or merges. Missing capabilities limit what can be verified. See [Codex runtime rules](plugins/pstack-codex/skills/poteto-mode/references/codex-agent-runtime.md).

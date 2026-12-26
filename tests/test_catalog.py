@@ -19,14 +19,16 @@ class Catalog(unittest.TestCase):
         self.assertEqual(PIN["path"], "pstack")
         for field in ("tree", "commit"):
             self.assertRegex(PIN[field], r"^[0-9a-f]{40}$")
-        self.assertEqual(sorted(p.name for p in (CORE / "skills").iterdir() if p.is_dir()), PIN["skills"])
+        self.assertNotIn("pp", PIN["skills"], "Review the upstream and Codex skill name collision")
+        expected = sorted(PIN["skills"] + ["pp"])
+        self.assertEqual(sorted(p.name for p in (CORE / "skills").iterdir() if p.is_dir()), expected)
         mode = CORE / "skills/poteto-mode"
         self.assertEqual(sorted(p.stem for p in (mode / "playbooks").glob("*.md")), PIN["playbooks"])
         text = (mode / "SKILL.md").read_text().split("## Playbooks\n")[-1].lower()
         for name in PIN["playbooks"]:
             self.assertIn(name.replace("-", " "), text.replace("-", " "))
         help_text = (CORE / "skills/poteto-help/SKILL.md").read_text()
-        for skill in PIN["skills"]:
+        for skill in expected:
             if not skill.startswith("principle-"):
                 self.assertIn("$" + skill, help_text)
 
