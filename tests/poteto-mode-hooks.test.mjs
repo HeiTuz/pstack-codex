@@ -155,58 +155,48 @@ test("pp persists only activation metadata and supplies both skills through comp
   assert.equal((await hookStatus({ ...scope, now: 5_000 })).reason, "trusted-hook-receipt-invalid");
 });
 
-test("pp restores only a change it made and never writes again on a reminder", async (t) => {
+test("new activations leave native settings alone, even with a legacy v0.2 entry", async t => {
   const { pluginData, load } = await fixture(t);
   const input = await load("activate.json");
-  const restore = { effort: "low", modelFingerprint: "a".repeat(64) };
-  const calls = [];
-  const nativeSetting = (_, request) => {
-    calls.push(request);
-    if (request?.restore) return { status: "restored" };
-    if (request?.expected) return { status: "updated" };
-    return calls.length === 1 ? { status: "ready", restore } : { status: "already" };
+  const targets = statePaths(pluginData, input.session_id);
+  const send = (prompt, cwd = input.cwd) => handleHook({ ...input, prompt, cwd }, { pluginData });
+  for (const prompt of ["$pp", "continue", "$pp again", "disable $pp", "$pp", "$poteto-mode", "disable $poteto-mode"]) {
+    await send(prompt);
+  }
+  await assert.rejects(fs.stat(targets.restore), { code: "ENOENT" });
+  await fs.mkdir(path.dirname(targets.restore), { recursive: true });
+  const record = {
+    schema: STATE_SCHEMA, projectFingerprint: projectFingerprint(input.cwd), updatedAt: new Date().toISOString(),
+    restore: { effort: "high", modelFingerprint: "a".repeat(64) },
   };
-  const step = (prompt) => handleHook({ ...input, prompt }, { pluginData, nativeSetting });
-  assert.match((await step("$pp")).hookSpecificOutput.additionalContext, /confirmed native Persistent for future turns/);
-  await step("continue");
-  await handleHook({ ...input, hook_event_name: "SessionStart", source: "resume" }, { pluginData, nativeSetting });
-  assert.deepEqual(calls, [undefined, { expected: restore }]);
-  assert.match((await step("$pp")).hookSpecificOutput.additionalContext, /already selected/);
-  assert.match((await step("disable $pp")).hookSpecificOutput.additionalContext, /confirmed restoration/);
-  assert.deepEqual(calls, [undefined, { expected: restore }, undefined, { restore }]);
-  await step("$pp");
-  assert.match((await step("disable $pp")).hookSpecificOutput.additionalContext, /left alone/);
-  assert.deepEqual(calls, [undefined, { expected: restore }, undefined, { restore }, undefined]);
-  calls.length = 0;
-  await step("$pp");
-  assert.match((await step("$poteto-mode")).hookSpecificOutput.additionalContext, /confirmed restoration/);
-  await step("disable $poteto-mode");
-  assert.deepEqual(calls, [undefined, { expected: restore }, { restore }]);
+  await fs.writeFile(targets.restore, JSON.stringify(record));
+  await send("$pp");
+  assert.equal(await send("disable $pp", "/other"), null);
+  const off = (await send("disable $pp")).hookSpecificOutput.additionalContext;
+  assert.match(off, /left alone.*v0.2.*high/);
+  assert.deepEqual(JSON.parse(await fs.readFile(targets.restore, "utf8")), record);
+  record.restore.effort = "PRIVATE text";
+  await fs.writeFile(targets.restore, JSON.stringify(record));
+  assert.doesNotMatch((await send("disable $pp")).hookSpecificOutput.additionalContext, /PRIVATE/);
 });
 
-test("pp warns about unavailable restoration and still clears local mode", async (t) => {
+test("status and pause do not activate PP, change the existing mode or extend the TTL", async t => {
   const { pluginData, load } = await fixture(t);
   const input = await load("activate.json");
-  const restore = { effort: "high", modelFingerprint: "a".repeat(64) };
-  const targets = statePaths(pluginData, input.session_id);
-  const nativeSetting = (_, request) => request ? {} : { status: "ready", restore };
-  const initial = await handleHook({ ...input, prompt: "$pp" }, { pluginData, nativeSetting });
-  assert.match(initial.hookSpecificOutput.additionalContext, /Previous effort saved/);
-  const saved = await fs.readFile(targets.restore, "utf8");
-  assert.deepEqual(JSON.parse(saved).restore, restore);
-  for (const prompt of ["$poteto-mode", "$pp"]) {
-    const other = await handleHook({ ...input, prompt, cwd: "/other" }, { pluginData, nativeSetting });
-    assert.match(other.hookSpecificOutput.additionalContext, /different directory/);
-    assert.equal(await fs.readFile(targets.restore, "utf8"), saved);
+  const paths = statePaths(pluginData, input.session_id);
+  const action = (prompt, now = 100) => handleHook({ ...input, prompt }, { pluginData, now });
+  const controls = ["$pp status", "$pp 상태", "$pp pause", ppLink + " status"];
+  for (const prompt of controls) assert.match((await action(prompt)).hookSpecificOutput.additionalContext, /inactive/);
+  assert.equal(await action("continue"), null);
+  for (const activation of ["$poteto-mode", "$pp"]) {
+    await action(activation);
+    const read = () => Promise.all([paths.state, paths.receipt].map(file => fs.readFile(file, "utf8")));
+    const before = await read();
+    for (const prompt of controls) {
+      await action(prompt, 400);
+      assert.deepEqual(await read(), before);
+    }
   }
-  const off = await handleHook({ ...input, prompt: "disable $pp" }, { pluginData, nativeSetting: () => ({}) });
-  assert.match(off.hookSpecificOutput.additionalContext, /Restoration.*could not be verified/);
-  assert.equal(await handleHook({ ...input, prompt: "continue" }, { pluginData }), null);
-  assert.equal(await fs.readFile(targets.restore, "utf8"), saved);
-  const retry = await handleHook({ ...input, prompt: "disable $pp" }, { pluginData,
-    nativeSetting: (_, request) => { assert.deepEqual(request, { restore }); return { status: "restored" }; } });
-  assert.match(retry.hookSpecificOutput.additionalContext, /confirmed restoration/);
-  await assert.rejects(fs.stat(targets.restore), { code: "ENOENT" });
 });
 
 test("saved ordinary sessions retain their original scope and reject unknown mode fields", async (t) => {

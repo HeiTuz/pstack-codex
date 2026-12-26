@@ -129,12 +129,22 @@ try {
   assert.equal(submit('disable $poteto-mode'), '');
   assert.equal(submit('continue'), '');
   assert.equal(submit('Explain $pp'), '');
-  assert.match(submit('$pp'), /Poteto sticky receipt.*Persistent Poteto.*could not be verified/);
+  assert.match(submit('$pp'), /Poteto sticky receipt.*Persistent Poteto.*run\.mjs.*status/);
+  const checkpoint = (...args) => JSON.parse(execFileSync(process.execPath, [
+    join(pluginRoot, 'skills/pp/scripts/run.mjs'), '--data', join(sandbox, 'fixture'), ...args,
+  ], { env: { ...env, CODEX_THREAD_ID: 'fixture', CODEX_SESSION_ID: 'fixture' },
+    cwd: sandbox, encoding: 'utf8' }));
+  assert.equal(checkpoint('status').state, 'empty');
+  checkpoint('start', 'Verify cache', 'Executable works');
+  checkpoint('verify', '1', 'node version', '--', process.execPath, '--version');
+  checkpoint('review', 'self', 'pass', 'local fixture inspected, no live agents in CI');
+  assert.equal(checkpoint('finish').state, 'done');
   assert.match(submit('continue'), /Apply both \$pp and \$poteto-mode/);
   assert.match(submit('disable $pp'), /hook cleared Persistent Poteto/);
   assert.equal(submit('continue'), '');
   const pp = join(pluginRoot, 'skills/pp/SKILL.md');
   assert.match(submit('[$pstack-codex:pp](' + pp + ') check this'), /Poteto sticky receipt.*Persistent Poteto/);
+  assert.equal(checkpoint('status').state, 'done');
   assert.match(submit('disable $poteto-mode'), /hook cleared Persistent Poteto/);
   assert.equal(submit('continue'), '');
   console.log('Installed handler passed isolated fixture events. No hook trust was changed.');
