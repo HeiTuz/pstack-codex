@@ -29,7 +29,9 @@ Read [Poteto mode](../poteto-mode/SKILL.md). Start the prompt with `$poteto-mode
 
 The activation turn uses the full skill. Later turns stay active only when trusted hooks provide a matching sticky receipt. Without that receipt, report sticky behavior inactive and use the skill for the current turn. `disable $poteto-mode` removes only the current session's state. Optional delegates use `pstack-poteto-agent` or the portable persona under the runtime contract.
 
-For sustained work, [$pp](../pp/SKILL.md) also requests native Persistent on compatible clients. Send `$pp` alone to prepare the session, or include the task on the same line. Report native mode separately from the Poteto receipt. Use `disable $pp` to leave this workflow.
+For long tasks in Codex, read [$pp](../pp/SKILL.md). Offer `$pp Reproduce the failure, fix it and rerun the tests` to start. Bare `$pp` prepares without starting or resuming. Explain `$pp status`, `$pp pause`, `$pp resume` and `disable $pp` as needed. Disabling preserves ordinary Poteto Mode if already active. Native `/persistent` is the user's choice.
+
+For history or a decision TSV, explain that the trusted hook supplies the command for [run.mjs](../pp/scripts/run.mjs). Records stay local to the session and directory after disable. If storage is unavailable, disclose the gap and summarize available progress manually.
 
 ## Pick a skill
 

@@ -29,7 +29,7 @@ Start a new chat after installation. If another pstack port is enabled, disable 
 | What you need | Start a prompt with |
 | --- | --- |
 | Choose a playbook for a bug, feature, migration or investigation | `$poteto-mode` |
-| Use Poteto Mode for sustained work and request native Persistent | `$pp` |
+| Track and verify a long task in Codex | `$pp` |
 | Find a workflow without starting it | `$poteto-help` |
 | Trace runtime behavior or the history behind it | `$how` or `$why` |
 | Compare designs before implementation | `$architect` or `$arena` |
@@ -39,20 +39,27 @@ Start a new chat after installation. If another pstack port is enabled, disable 
 
 The official source marks 59 skills for explicit invocation. Only `$setup-pstack` permits implicit selection. Once invoked, Poteto Mode reads related workflows by relative path. See the [playbooks](plugins/pstack-codex/skills/poteto-mode/playbooks) and [sample prompts](plugins/pstack-codex/skills/poteto-help/references/recipes.md).
 
-## Persistent Poteto
+## Persistent Poteto for long tasks in Codex
 
-Send `$pp` alone to prepare the conversation. Send `$pp` with a task to begin immediately. Use `$pstack-codex:pp` if two plugins share the name. The workflow follows Poteto Mode through verification, within your original permissions and stopping conditions.
+Send `$pp` alone to prepare the conversation. It starts or resumes work only when you ask. Use `$pstack-codex:pp` if two plugins share the name.
 
 ```text
-$pp Find the flaky test, reproduce the failure and fix the cause.
-Run the affected suite twice and show the results.
+$pp Reproduce the flaky test, fix the cause and run the suite twice.
+$pp status
+$pp pause
+$pp resume
+disable $pp
 ```
 
-**Native Persistent and the Poteto workflow have separate confirmations.** On a supported model, choose [`/persistent` in the desktop composer](https://learn.chatgpt.com/docs/app/slash-commands) and enter `$pp` plus your request to use both from the first turn. This also works when the desktop client runs its own server. Without a trusted hook, repeat `$pp` on each turn.
+Send each line separately. Unrelated questions get a direct answer. The workflow runs in the current conversation and starts no background job. Send `disable $pp` alone to exit. Ordinary Poteto Mode stays active if it was already on.
 
-The optional [native helper](plugins/pstack-codex/hooks/scripts/pp-native.py) runs only on explicit activation or restoration. It needs Python 3 with `websockets.sync.client` available under `python3 -I` and an existing private local [Codex app-server](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/README.md) socket. The server must own the active thread, directory and turn and advertise `persistent` for the current model. The helper checks the setting for future turns and requests it for later steps if supported. A request already in flight cannot change. If the helper is unavailable, Poteto still runs. The helper never starts a server, resumes a chat or changes the global model or defaults.
+After edits, Codex reruns affected checks. It can report a verified result only when required checks and comparisons pass and any required independent review is complete. If independent review is optional and unavailable, Codex tells you it reviewed its own work.
 
-Send `disable $pp` alone to leave the workflow. If ordinary Poteto was already active, it stays active. Send `disable $poteto-mode` to clear both. Before switching, the hook saves the previous effort and a fingerprint of the model and provider with the session metadata. It attempts restoration on explicit exit while the record is valid and the provider, model and Persistent selection still match. A pre-existing Persistent setting stays in place. If the server is unavailable, retry `disable $pp` in the original directory. After the 30-day record expires, use the host's reasoning selector.
+For substantial tasks, Codex uses the command supplied by a trusted hook to run [run.mjs](plugins/pstack-codex/skills/pp/scripts/run.mjs). This requires Node.js 22.18+ with built-in SQLite and `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. When plugin data is unwritable, a new run can use a private OS temporary folder on supported systems. Temporary history can expire. If storage is unavailable, Codex can summarize progress manually and flags unavailable history.
+
+Activation expires after 30 days. By default, a separate SQLite database under `PLUGIN_DATA/poteto-mode/runs` keeps task summaries, results and evidence locations for the same session and working directory. Disabling `$pp` leaves those records on your machine. Codex never replays them automatically. Automatic records exclude raw prompts and command output. Ask for the task history or a TSV of decisions.
+
+Choose [`/persistent`](https://learn.chatgpt.com/docs/app/slash-commands) yourself on supported models. Activating `$pp` leaves reasoning settings alone. On explicit exit, a valid v0.2 record can remind you of your previous setting. The hook leaves the host selection unchanged.
 
 ## What changes on your machine
 

@@ -8,7 +8,9 @@ $poteto-mode Reproduce the duplicate save, fix the cause and verify that a retry
 
 Use [$poteto-help](skills/poteto-help/SKILL.md) to choose a workflow, [$how](skills/how/SKILL.md) to understand a subsystem, or [$why](skills/why/SKILL.md) to trace a design decision. The [playbooks](skills/poteto-mode/playbooks) are selected inside Poteto Mode. Only [$setup-pstack](skills/setup-pstack/SKILL.md) permits implicit invocation.
 
-Use [$pp](skills/pp/SKILL.md) alone to prepare a conversation or with a task to start sustained work. A trusted hook can request native Persistent for future turns on a compatible local shared server. If you need it from the first turn, select [`/persistent`](https://learn.chatgpt.com/docs/app/slash-commands) before entering `$pp` on a supported model. Send `disable $pp` to leave the workflow. The hook attempts to restore only the effort it changed.
+[$pp](skills/pp/SKILL.md) is a Codex-only workflow for long tasks. Send `$pp` alone to prepare without starting or resuming work. Send `$pp Fix the flaky test and run the suite twice` to begin. Use `$pp status`, `$pp pause` and `$pp resume` in the same conversation and directory. Send `disable $pp` alone to exit and keep any previously active Poteto Mode. You choose `/persistent` separately.
+
+For substantial tasks, Codex uses a trusted hook command to run [run.mjs](skills/pp/scripts/run.mjs). Local history requires Node.js 22.18+ with built-in SQLite and `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. Ask for history or a decision TSV. Disabling the workflow retains local records. When plugin data is unwritable, a new run can use a private OS temporary folder on supported systems. Temporary history can expire. If storage is unavailable, Codex can give a manual progress summary.
 
 Custom profiles are optional. Codex inherits the active settings unless a supported profile is explicitly configured. Follow project and user permissions for delegation, commits, publication, secrets and destructive actions.
 

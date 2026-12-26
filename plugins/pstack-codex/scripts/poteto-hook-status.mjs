@@ -21,7 +21,7 @@ export async function hookStatus({ pluginData, sessionId, cwd, now = Date.now(),
   if (
     receipt?.schema !== STATE_SCHEMA ||
     receipt?.mode !== state.mode ||
-    receipt?.projectFingerprint !== fingerprint ||
+    receipt?.projectFingerprint !== state.projectFingerprint ||
     !Number.isFinite(timestamp) ||
     now - timestamp > ttlMs
   ) {
