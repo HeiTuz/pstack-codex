@@ -1,0 +1,6 @@
+interface:
+  display_name: "Make PR Easy To Review"
+  short_description: "Give reviewers an accurate summary and reading order."
+  default_prompt: "$make-pr-easy-to-review"
+policy:
+  allow_implicit_invocation: false

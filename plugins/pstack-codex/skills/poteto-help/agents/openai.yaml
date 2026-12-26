@@ -1,0 +1,6 @@
+interface:
+  display_name: "Poteto Help"
+  short_description: "Choose a skill, playbook or example prompt."
+  default_prompt: "$poteto-help"
+policy:
+  allow_implicit_invocation: false

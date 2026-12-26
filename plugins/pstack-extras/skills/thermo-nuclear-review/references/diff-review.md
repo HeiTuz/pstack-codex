@@ -1,0 +1,8 @@
+# Diff review procedure
+
+Stay read-only. Return the review in the user's language. Only the parent may perform explicitly requested edits, commits, pushes, destructive operations or external writes. A verdict grants no authority to submit a review.
+
+1. Identify the requested comparison. For a PR use its actual base and head. For a branch resolve the upstream target or repository default and verify the merge base. Inspect `git diff --stat <base>...<head>` and the full patch with rename detection. For local work include the requested staged, unstaged and untracked files separately. Record the revisions and any missing history or truncated patches.
+2. Read changed files in context. Follow affected callers, tests and contracts across boundaries. Anchor findings to changes introduced by the diff. Verify candidate claims with source traces or safe isolated checks. Separate unverified questions from findings.
+3. The parent normally performs the passes sequentially. Only when permitted and useful may the parent delegate independent read-only reviews when available in Codex. Inherit runtime settings. Give each reviewer the invoking skill's rubric, scoped diff, relevant file contents, forbidden writes, no further delegation and a stop condition. Require evidence, counterexamples checked and coverage gaps. Keep initial reviewers blind to each other's conclusions.
+4. The parent checks claims against the actual revision, reconciles disagreements and reports omitted areas and checks run. If delegation is unavailable, perform separate passes locally and disclose that they share context. When independent verification is required, mark it outstanding. Never count a sequential pass as independent verification.

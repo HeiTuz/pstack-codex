@@ -1,0 +1,6 @@
+interface:
+  display_name: "Sharpen"
+  short_description: "Improve a prompt before running it."
+  default_prompt: "$sharpen"
+policy:
+  allow_implicit_invocation: false

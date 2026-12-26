@@ -1,0 +1,14 @@
+pstack-codex
+Copyright (c) 2026 HeiTuz contributors
+
+Derived from pstack by Lauren Tan, copyright (c) 2026 Lauren Tan, MIT.
+https://github.com/cursor/plugins/tree/main/pstack
+See upstream.lock.json at the repository root for the exact source revision.
+
+Codex-specific changes include material from Aqua-123/pstack-for-codex,
+copyright (c) 2026 pstack-for-codex contributors, MIT.
+https://github.com/Aqua-123/pstack-for-codex/tree/8d21ce03235e59f4cd3b7f3c5ea1bec11c16c96a
+
+Modifications cover Codex tool and profile integration, lifecycle hooks,
+verification, packaging and upstream maintenance. MIT terms in LICENSE.
+This is an independent port, unaffiliated with Cursor or OpenAI.

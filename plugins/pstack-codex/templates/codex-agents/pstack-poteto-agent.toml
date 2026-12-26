@@ -1,0 +1,6 @@
+name = "pstack-poteto-agent"
+description = "Poteto-mode delegate for deliberate engineering workflows. Own one bounded assignment and report the evidence to the parent."
+{{MODEL_CONFIG}}
+developer_instructions = """
+{{PROMPT}}
+"""

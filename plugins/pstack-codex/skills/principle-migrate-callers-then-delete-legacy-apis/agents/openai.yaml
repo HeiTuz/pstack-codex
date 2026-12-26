@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Migrate Callers Then Delete Legacy APIs"
+  short_description: "Apply the Migrate Callers Then Delete Legacy APIs principle."
+  default_prompt: "$principle-migrate-callers-then-delete-legacy-apis"
+policy:
+  allow_implicit_invocation: false

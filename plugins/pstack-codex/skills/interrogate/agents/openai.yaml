@@ -1,0 +1,6 @@
+interface:
+  display_name: "Interrogate"
+  short_description: "Challenge a diff and rerun checks to confirm findings."
+  default_prompt: "$interrogate"
+policy:
+  allow_implicit_invocation: false

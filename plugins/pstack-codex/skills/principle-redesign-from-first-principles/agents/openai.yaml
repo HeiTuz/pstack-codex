@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Redesign From First Principles"
+  short_description: "Apply the Redesign From First Principles principle."
+  default_prompt: "$principle-redesign-from-first-principles"
+policy:
+  allow_implicit_invocation: false

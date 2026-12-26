@@ -1,0 +1,6 @@
+interface:
+  display_name: "No Prose"
+  short_description: "Replace enforceable prose with code, types and checks."
+  default_prompt: "$no-prose"
+policy:
+  allow_implicit_invocation: false

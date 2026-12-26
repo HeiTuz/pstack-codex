@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Experience First"
+  short_description: "Apply the Experience First principle."
+  default_prompt: "$principle-experience-first"
+policy:
+  allow_implicit_invocation: false

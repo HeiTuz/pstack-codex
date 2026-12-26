@@ -1,0 +1,6 @@
+interface:
+  display_name: "Why"
+  short_description: "Find the history behind a design decision."
+  default_prompt: "$why"
+policy:
+  allow_implicit_invocation: false

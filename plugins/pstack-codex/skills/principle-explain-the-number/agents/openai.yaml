@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Explain The Number"
+  short_description: "Apply the Explain The Number principle."
+  default_prompt: "$principle-explain-the-number"
+policy:
+  allow_implicit_invocation: false

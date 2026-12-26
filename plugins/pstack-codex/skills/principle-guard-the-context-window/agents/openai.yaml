@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Guard The Context Window"
+  short_description: "Apply the Guard The Context Window principle."
+  default_prompt: "$principle-guard-the-context-window"
+policy:
+  allow_implicit_invocation: false

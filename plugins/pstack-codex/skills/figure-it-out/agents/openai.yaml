@@ -1,0 +1,6 @@
+interface:
+  display_name: "Figure It Out"
+  short_description: "Plan and execute a complex task with verifiable milestones."
+  default_prompt: "$figure-it-out"
+policy:
+  allow_implicit_invocation: false

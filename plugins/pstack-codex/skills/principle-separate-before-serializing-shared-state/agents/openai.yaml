@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Separate Before Serializing Shared State"
+  short_description: "Apply the Separate Before Serializing Shared State principle."
+  default_prompt: "$principle-separate-before-serializing-shared-state"
+policy:
+  allow_implicit_invocation: false

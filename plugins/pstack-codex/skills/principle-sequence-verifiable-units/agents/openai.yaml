@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Sequence Verifiable Units"
+  short_description: "Apply the Sequence Verifiable Units principle."
+  default_prompt: "$principle-sequence-verifiable-units"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Automate Me"
+  short_description: "Derive a personal workflow from repeated decisions."
+  default_prompt: "$automate-me"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "TypeScript Best Practices"
+  short_description: "Apply TypeScript conventions to TS and TSX code."
+  default_prompt: "$typescript-best-practices"
+policy:
+  allow_implicit_invocation: false

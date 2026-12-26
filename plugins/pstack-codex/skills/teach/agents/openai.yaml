@@ -1,0 +1,6 @@
+interface:
+  display_name: "Teach"
+  short_description: "Explain code and design decisions in plain language."
+  default_prompt: "$teach"
+policy:
+  allow_implicit_invocation: false

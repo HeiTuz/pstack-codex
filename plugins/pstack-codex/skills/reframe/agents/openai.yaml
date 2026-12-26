@@ -1,0 +1,6 @@
+interface:
+  display_name: "Reframe"
+  short_description: "Find precise terms and rewrite a problem description."
+  default_prompt: "$reframe"
+policy:
+  allow_implicit_invocation: false

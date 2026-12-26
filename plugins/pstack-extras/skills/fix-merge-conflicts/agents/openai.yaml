@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fix Merge Conflicts"
+  short_description: "Resolve conflicts while preserving both sets of changes."
+  default_prompt: "$fix-merge-conflicts"
+policy:
+  allow_implicit_invocation: false

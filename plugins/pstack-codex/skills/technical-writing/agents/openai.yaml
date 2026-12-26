@@ -1,0 +1,6 @@
+interface:
+  display_name: "Technical Writing"
+  short_description: "Write focused documentation, commit messages and PRs."
+  default_prompt: "$technical-writing"
+policy:
+  allow_implicit_invocation: false

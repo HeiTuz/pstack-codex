@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Never Block On The Human"
+  short_description: "Apply the Never Block On The Human principle."
+  default_prompt: "$principle-never-block-on-the-human"
+policy:
+  allow_implicit_invocation: false

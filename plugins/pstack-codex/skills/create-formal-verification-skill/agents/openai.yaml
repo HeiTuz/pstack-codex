@@ -1,0 +1,6 @@
+interface:
+  display_name: "Create Formal Verification Skill"
+  short_description: "Build a repeatable proof for a property tests rarely reach."
+  default_prompt: "$create-formal-verification-skill"
+policy:
+  allow_implicit_invocation: false

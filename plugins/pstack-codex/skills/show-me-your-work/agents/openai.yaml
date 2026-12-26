@@ -1,0 +1,6 @@
+interface:
+  display_name: "Show Me Your Work"
+  short_description: "Record decisions, checks and evidence in a local log."
+  default_prompt: "$show-me-your-work"
+policy:
+  allow_implicit_invocation: false

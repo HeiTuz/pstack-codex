@@ -1,0 +1,25 @@
+{
+  "name": "pstack-extras",
+  "version": "0.1.0",
+  "description": "Optional CI, merge conflict, pull request and code review tools for Codex.",
+  "author": {
+    "name": "HeiTuz",
+    "url": "https://github.com/HeiTuz"
+  },
+  "homepage": "https://github.com/HeiTuz/pstack-codex",
+  "repository": "https://github.com/HeiTuz/pstack-codex",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "pstack extras",
+    "shortDescription": "Optional CI, merge conflict, pull request and code review tools for Codex.",
+    "longDescription": "Optional CI, merge conflict, pull request and code review tools for Codex.",
+    "developerName": "HeiTuz",
+    "websiteURL": "https://github.com/HeiTuz/pstack-codex",
+    "category": "Developer Tools",
+    "defaultPrompt": [
+      "$fix-ci Diagnose the failing checks.",
+      "$thermo-nuclear-review Review this diff without edits."
+    ]
+  }
+}

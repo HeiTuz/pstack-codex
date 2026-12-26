@@ -1,0 +1,6 @@
+interface:
+  display_name: "Principle Boundary Discipline"
+  short_description: "Apply the Boundary Discipline principle."
+  default_prompt: "$principle-boundary-discipline"
+policy:
+  allow_implicit_invocation: false

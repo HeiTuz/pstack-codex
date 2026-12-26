@@ -1,0 +1,6 @@
+interface:
+  display_name: "Get PR Comments"
+  short_description: "Collect and prioritize pull request feedback."
+  default_prompt: "$get-pr-comments"
+policy:
+  allow_implicit_invocation: false

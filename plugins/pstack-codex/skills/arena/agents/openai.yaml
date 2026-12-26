@@ -1,0 +1,6 @@
+interface:
+  display_name: "Arena"
+  short_description: "Compare independent solutions to the same brief."
+  default_prompt: "$arena"
+policy:
+  allow_implicit_invocation: false

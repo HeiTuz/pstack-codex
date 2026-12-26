@@ -1,0 +1,6 @@
+interface:
+  display_name: "Architect"
+  short_description: "Sketch two designs and choose the simplest ownership model."
+  default_prompt: "$architect"
+policy:
+  allow_implicit_invocation: false

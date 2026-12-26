@@ -1,0 +1,6 @@
+interface:
+  display_name: "TDD"
+  short_description: "Reproduce a bug before fixing it and rerun the same test."
+  default_prompt: "$tdd"
+policy:
+  allow_implicit_invocation: false
