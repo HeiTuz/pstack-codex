@@ -82,6 +82,16 @@ jobs:
           tar --zstd -xf lean.tar.zst
           java -version
           ./lean-4.34.1-linux/bin/lean --version
+      - name: Provide jsdom with a verified Canvas engine for text measurement
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p render
+          cd render
+          npm install --prefix . --ignore-scripts --no-save --no-package-lock --no-audit --no-fund canvas@3.2.5
+          curl -fsSL --retry 3 -o canvas.tar.gz https://github.com/Automattic/node-canvas/releases/download/v3.2.5/canvas-v3.2.5-napi-v7-linux-x64.tar.gz
+          echo '044a8d64e2cfb983380492b5dfa1b4fbfc9fd71545d84f4d76bc49869fd48667  canvas.tar.gz' | sha256sum -c -
+          tar -xzf canvas.tar.gz -C node_modules/canvas
+          node -e "const ctx = require('canvas').createCanvas(1, 1).getContext('2d'); require('node:assert')(ctx.measureText('pstack').width > 0)"
       - name: Run statechart tests with live TLC and Lean
         env:
           TLA2TOOLS: ${{ runner.temp }}/tla2tools.jar
