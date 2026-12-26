@@ -11,6 +11,7 @@
     "test:install": "node scripts/test-install.mjs",
     "test:watch": "cd plugins/pstack-codex/skills/poteto-mode/scripts && bun install --ignore-scripts --frozen-lockfile && bun run typecheck && bun run test",
     "test:statechart": "cd plugins/pstack-codex/skills/statechart/scripts && npm ci --ignore-scripts --no-audit --no-fund && node --test test/pipeline.test.ts test/chart.test.ts test/lean-view.test.ts test/lean-steps.test.ts test/messages.test.ts test/lean-attribute.test.ts test/lean-deps.test.ts test/cli.test.ts test/corpus.test.ts test/config-fuzz.test.ts test/lean-cli.test.ts test/tlc-out.test.ts test/plain-tlc.test.ts test/differential.test.ts test/lean-live.test.ts",
+    "pstack:update": "python3 -u -m scripts.update",
     "upstream:check": "python3 scripts/upstream.py check",
     "upstream:update": "python3 scripts/upstream.py update",
     "upstream:audit": "python3 scripts/upstream.py audit"

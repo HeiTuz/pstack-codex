@@ -57,12 +57,10 @@ This separate package contains [six skills](plugins/pstack-extras/skills) for CI
 
 ## Get a new version
 
-To refresh an installed copy from this marketplace, use the CLI and check the installed version. Start a new chat after reinstalling.
+For an existing Git marketplace, refresh the installation and check the version. Start a new chat and check `/hooks` after reviewing any changed code. Changes anywhere in the plugin can invalidate hook trust.
 
 ```sh
 codex plugin marketplace upgrade heituz-pstack
-codex plugin remove pstack-codex@heituz-pstack
-codex plugin add pstack-codex@heituz-pstack
 codex plugin list -m heituz-pstack --json
 ```
 
@@ -70,7 +68,9 @@ To remove the marketplace instead, remove the installed plugins first, then run 
 
 ## Maintain this port
 
-From a checkout of this repository, run `npm run upstream:check` to see what changed in Cursor’s pstack. Run `npm run upstream:update` to stage a three-way merge in a new worktree. The main checkout and installed plugin stay untouched. See [UPSTREAM.md](UPSTREAM.md) for conflict handling, verification and release steps.
+For a read-only comparison with Cursor, run `npm run upstream:check`. To prepare a local three-way merge for review, run `npm run upstream:update`.
+
+The maintainer can run **`npm run pstack:update`** on a Mac with a clean `main` checkout, GitHub write access and the core plugin installed. This can publish a branch, open and merge a PR, advance the checkout and upgrade the existing installation. It checks CI before installation and reports hook trust in fresh Codex processes. See [the release rules and recovery options](UPSTREAM.md#one-command-update) before running it.
 
 ## Attribution
 

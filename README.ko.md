@@ -42,22 +42,25 @@ $poteto-mode 저장 버튼을 두 번 누르면 같은 주문이 두 건 생겨.
 
 ## 업데이트
 
-**공식 원본을 이 저장소에 반영**하려면 Git으로 복제한 저장소에서 다음 명령을 사용합니다.
-
-```sh
-npm run upstream:check
-npm run upstream:update
-```
-
-첫 명령은 공식 원본과 차이를 보여 줍니다. 두 번째 명령은 별도 브랜치와 작업 폴더에 변경을 준비합니다. 현재 브랜치와 설치본은 그대로 둡니다. 같은 줄을 양쪽에서 고친 경우 새 폴더에서 해결합니다. 파일별 비교와 검증 절차는 [관리 가이드](UPSTREAM.md)에 있습니다.
-
-**이미 배포한 버전을 Mac에 설치**하려면 다음 명령을 사용하고 새 대화를 시작합니다.
+일반 사용자는 다음 명령으로 설치본을 갱신하고 새 대화에서 `/hooks`를 확인하세요. 플러그인의 다른 파일만 바뀌어도 훅 승인이 다시 필요할 수 있습니다.
 
 ```sh
 codex plugin marketplace upgrade heituz-pstack
-codex plugin remove pstack-codex@heituz-pstack
-codex plugin add pstack-codex@heituz-pstack
 codex plugin list -m heituz-pstack --json
 ```
+
+**저장소 관리자의 Mac**에서는 변경 사항이 없는 `main`에서 한 번에 실행할 수 있습니다. GitHub 쓰기 권한과 기본 플러그인만 설치한 Git 마켓플레이스가 필요합니다.
+
+```sh
+npm run pstack:update
+```
+
+공식 원본을 대조하고, 버전·서식 변경은 테스트와 PR 검사를 거쳐 자동 병합합니다. 스킬 지시 문구가 바뀌면 PR 검사를 마친 뒤 검토를 기다립니다. 실행 파일·권한 변경이나 충돌은 별도 작업 폴더에서 검토합니다. 공식 변경이 없는 날에도 공개 `main`의 검사 결과와 설치본, 스킬, 훅, 등록된 프로필을 확인합니다.
+
+- 공식 변경만 확인하려면 `npm run upstream:check`를 실행하세요.
+- 공개된 버전만 반영하려면 `npm run pstack:update -- --mac-only`를 실행하세요.
+- 훅을 검토하고 `/hooks`에서 승인한 뒤에는 `npm run pstack:update -- --verify-only`로 설치 상태만 다시 확인할 수 있습니다.
+
+[관리 가이드](UPSTREAM.md#one-command-update)에 자동 반영 범위와 중단 후 재개 방법이 있습니다.
 
 [원작 및 라이선스](plugins/pstack-codex/NOTICE) · [English](README.md)
