@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the official pstack subtree or stage a three-way update in a new worktree."""
 import argparse
+from contextlib import contextmanager
 import difflib
 import json
 import hashlib
@@ -145,23 +146,33 @@ def scaffold(worktree, base, latest):
         print("Removed skill: check remaining Codex files and references for", name)
 
 
+def candidate(root, latest):
+    suffix = latest[0]["commit"][:12]
+    return root.with_name(f"{root.name}-sync-{suffix}"), "sync/pstack-" + suffix
+
+
 def stage(root, repo, base, latest):
     if git(root, "status", "--porcelain"):
         raise ValueError("Commit or set aside local changes before preparing an update.")
-    suffix = latest[0]["commit"][:12]
-    worktree = root.with_name(f"{root.name}-sync-{suffix}")
-    branch = "sync/pstack-" + suffix
+    worktree, branch = candidate(root, latest)
     if worktree.exists() or git(root, "branch", "--list", branch):
         raise ValueError(f"Existing update preserved. Inspect {branch} / {worktree}")
+    git(root, "worktree", "add", "-q", "-b", branch, str(worktree), "HEAD")
+    print(f"Candidate: {branch}\ncd {shlex.quote(str(worktree))}", flush=True)
+    result = apply_update(worktree, repo, base, latest)
+    if not result:
+        print("Review git diff --cached, including host-specific changes. Run npm test before committing.")
+    return result
+
+
+def apply_update(worktree, repo, base, latest):
     old = project(repo, *base)
     new = project(repo, *latest, parent=old)
     # Batch-fetch only missing blobs of the two projected trees before packing.
     for revision in (old, new):
         git(repo, "archive", "--format=tar", revision)
     pack = git(repo, "pack-objects", "--stdout", "--revs", data=(new + "\n").encode())
-    git(root, "index-pack", "--stdin", data=pack)
-    git(root, "worktree", "add", "-q", "-b", branch, str(worktree), "HEAD")
-    print(f"Candidate: {branch}\ncd {shlex.quote(str(worktree))}", flush=True)
+    git(worktree, "index-pack", "--stdin", data=pack)
     pick = subprocess.run(["git", "-C", str(worktree), "-c", "rerere.enabled=false",
                              "cherry-pick", "--no-commit", "-Xno-renames", new],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -170,7 +181,6 @@ def stage(root, repo, base, latest):
         print("Update needs review. Check git status in the candidate and resolve any conflicts there.")
         return pick.returncode
     scaffold(worktree, base[0], latest[0])
-    print("Review git diff --cached, including host-specific changes. Run npm test before committing.")
     return 0
 
 
@@ -205,7 +215,8 @@ def audit(root, repo, lock, files, requested):
     return int(bool(missing))
 
 
-def run(root, action, ref="main", requested=None, origin=ORIGIN):
+@contextmanager
+def source(root, origin=ORIGIN):
     pinned = json.loads((root / LOCK).read_text())
     with tempfile.TemporaryDirectory(prefix="pstack-source-") as directory:
         repo = Path(directory)
@@ -216,19 +227,30 @@ def run(root, action, ref="main", requested=None, origin=ORIGIN):
         base = snapshot(repo, fetch(repo, pinned["commit"]))
         if pinned != base[0]:
             raise ValueError("Lock does not match the pinned upstream tree. Check the source before updating.")
+        yield repo, base
+
+
+def describe(base, latest):
+    new = latest[0]
+    print(f"Cursor pstack {base[0]['version']} ({base[0]['commit'][:12]}) -> {new['version']} ({new['commit']})")
+    if base[0]["tree"] == new["tree"]:
+        print("Already current. The official pstack subtree is unchanged.")
+        return False
+    for code, path in changes(base[1], latest[1]):
+        print(code, "merge " if target(path) else "review", path)
+    print(f"https://github.com/cursor/plugins/compare/{base[0]['commit']}...{new['commit']}")
+    return True
+
+
+def run(root, action, ref="main", requested=None, origin=ORIGIN):
+    with source(root, origin) as (repo, base):
         if action == "audit":
             return audit(root, repo, *base, requested)
         latest = snapshot(repo, fetch(repo, ref))
-        new = latest[0]
-        print(f"Cursor pstack {pinned['version']} ({pinned['commit'][:12]}) -> {new['version']} ({new['commit']})")
-        if pinned["tree"] == new["tree"]:
-            print("Already current. The official pstack subtree is unchanged.")
+        if not describe(base, latest):
             return 0
-        for code, path in changes(base[1], latest[1]):
-            print(code, "merge " if target(path) else "review", path)
-        print(f"https://github.com/cursor/plugins/compare/{pinned['commit']}...{new['commit']}")
         if action == "check":
-            print("To prepare this exact candidate: npm run upstream:update -- --ref " + new["commit"])
+            print("To prepare this exact candidate: npm run upstream:update -- --ref " + latest[0]["commit"])
             return 0
         return stage(root, repo, base, latest)
 

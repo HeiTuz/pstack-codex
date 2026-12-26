@@ -2,6 +2,37 @@
 
 The source of truth for core workflows is [cursor/plugins/pstack](https://github.com/cursor/plugins/tree/main/pstack). Use the two other ports as references for host integration. A release of either port does not change the source pin.
 
+## One-command update
+
+From a clean `main` checkout of `https://github.com/HeiTuz/pstack-codex.git`, run this command **only if you intend to publish eligible updates and refresh your Mac**.
+
+```sh
+npm run pstack:update
+```
+
+Use Git 2.39+, Python 3.11+, Node.js 22.18+, npm, a recent Codex CLI and GitHub CLI authenticated to github.com with repository write, pull request and Actions read access. The Mac must already have the Git marketplace installed with only its core plugin enabled. The tool never schedules background work. For a comparison without publication, use `npm run upstream:check`.
+
+1. Verify CI for the public `main` commit and fast-forward the clean checkout. Compare the official Cursor subtree with the verified lock. An unchanged subtree skips publication and continues to the Mac checks.
+2. Apply eligible changes to an isolated clone. Update the source pin and README links. Increment the core and package patch versions together if the installed payload changes. Run `git diff --cached --check`, `npm test` and `npm run test:install` before publishing.
+3. Create a dedicated branch and PR, or reuse an identical candidate on retry. Require the latest matching `ci.yml` run and all three successful jobs. Check the PR repository, head, base and mergeability again before a squash merge. Wait up to 30 minutes per CI gate. The merged tree must match the tested candidate. Require a successful push run for the resulting `main` commit before installing.
+4. Verify the marketplace source, existing files and managed profiles. When behind, run `codex plugin marketplace upgrade heituz-pstack`. The upgrade subprocess reads the checked commit from a temporary Git mirror so a moving branch cannot change the selected payload. The configured GitHub URL remains intact. Check the marketplace commit, cached files, executable bits, owned profile templates, skills and hooks with the CLI and each detected desktop CLI. No live model request or trust write is involved.
+
+| Official change | Where the command stops |
+| --- | --- |
+| Version-only manifests, upstream README or guide edits, or typography in supported skill Markdown | After CI, automatic merge, Mac update and trust checks. Upstream host guides stay upstream. |
+| Changed wording in existing skill instructions, playbooks or references | After preparing a PR and checking CI. Review the behavior, merge the PR if appropriate and run the command again. |
+| Added or removed paths, mode changes, code, setup, agent prompts, unknown formats, conflicting edits or local test failures | At a local review worktree. Follow the steps below. No automatic push or installation. |
+| Unexpected local edits, moved refs, nonmatching remote candidates or failed CI | At the affected check. Preserve the work, resolve the issue and retry. |
+
+The most restrictive rule wins. The Markdown check compares ordinary lines after normalizing spacing, quotation marks and a final period. Unchanged words alone do not exempt frontmatter or fenced code. CI is a regression check. It cannot establish what new instructions would do in a future model session.
+
+### Recovery
+
+- A second run can resume a matching candidate even if unrelated Cursor directories advanced. A closed PR, replaced branch or changed base is never silently overwritten. The updater creates branches only when the remote ref is absent.
+- `npm run pstack:update -- --mac-only` uses the CI-verified public `main` without attempting an upstream import. It is useful while another candidate is under review.
+- `npm run pstack:update -- --verify-only` compares the installed plugin with the local commit and queries fresh registries. It does not publish, install or query remote Git branches.
+- Exit code `0` means all requested checks passed. Code `2` means approval is pending. Read the changed plugin and hook handlers, approve only reviewed hooks in Codex with `/hooks`, then rerun verification. Plugin contents can invalidate trust even when handler files did not change. Code `1` means a check failed or review is required. The message identifies the stage. Once a PR has merged, a failed main check blocks the Mac upgrade without undoing the merge.
+
 ## Check for changes
 
 [CI](https://github.com/HeiTuz/pstack-codex/actions/workflows/ci.yml) runs on pull requests and pushes to `main`. To compare the current Cursor revision with the pin from GitHub, select **Run workflow** on the CI page. Open **Compare with the latest Cursor revision** in the core job for the diff summary. A newer revision is informational. The workflow has read-only repository access and leaves the pin and installation unchanged.
@@ -16,7 +47,7 @@ All three triggers run the regression checks below.
 
 CI uses no Codex login or model calls. Test agent behavior and effective file permissions in a live Codex session when changing profiles or Codex versions.
 
-Use a clean Git checkout, Git 2.39+, Python 3.11+, Node.js 22.18+ and npm. The sync commands need network access to the public Cursor repository. No GitHub token, additional remote or npm dependency is required.
+Use a clean Git checkout, Git 2.39+, Python 3.11+, Node.js 22.18+ and npm. The upstream comparison and staging commands need network access to the public Cursor repository. No GitHub token, additional remote or npm dependency is required.
 
 ```sh
 npm run upstream:check
