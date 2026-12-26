@@ -79,7 +79,7 @@ The merge compares the previous official snapshot, your current port and the nex
 | `agents/poteto-agent.md` | `skills/poteto-mode/references/poteto-agent-prompt.md` |
 | `agents/comment-sicko.md` | `skills/no-comments/references/comment-sicko-prompt.md` |
 | Manifests, guides, README, automation examples, new top-level files | Review their intent and adapt manually. Keep the Codex marketplace independent. |
-| Hook handlers, profiles, Codex metadata, tests and `pstack-extras` | Maintained here. A new official file at the same path requires review. |
+| `skills/pp/`, hook handlers, profiles, Codex metadata, tests and `pstack-extras` | Maintained here. A new official file at the same path requires review. |
 
 ## Review in the printed worktree
 

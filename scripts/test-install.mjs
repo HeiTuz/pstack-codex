@@ -128,6 +128,15 @@ try {
   assert.match(submit('continue'), /active for this session/);
   assert.equal(submit('disable $poteto-mode'), '');
   assert.equal(submit('continue'), '');
+  assert.equal(submit('Explain $pp'), '');
+  assert.match(submit('$pp'), /Poteto sticky receipt.*Persistent Poteto.*could not be verified/);
+  assert.match(submit('continue'), /Apply both \$pp and \$poteto-mode/);
+  assert.match(submit('disable $pp'), /hook cleared Persistent Poteto/);
+  assert.equal(submit('continue'), '');
+  const pp = join(pluginRoot, 'skills/pp/SKILL.md');
+  assert.match(submit('[$pstack-codex:pp](' + pp + ') check this'), /Poteto sticky receipt.*Persistent Poteto/);
+  assert.match(submit('disable $poteto-mode'), /hook cleared Persistent Poteto/);
+  assert.equal(submit('continue'), '');
   console.log('Installed handler passed isolated fixture events. No hook trust was changed.');
   for (const name of ids) cli('remove', name + '@' + market);
   assert.equal(cli('list', '-m', market).installed.length, 0);

@@ -20,13 +20,16 @@ export async function hookStatus({ pluginData, sessionId, cwd, now = Date.now(),
   const timestamp = Date.parse(receipt?.lastHookAt ?? "");
   if (
     receipt?.schema !== STATE_SCHEMA ||
+    receipt?.mode !== state.mode ||
     receipt?.projectFingerprint !== fingerprint ||
     !Number.isFinite(timestamp) ||
     now - timestamp > ttlMs
   ) {
     return { status: "current-turn-only", reason: "trusted-hook-receipt-invalid" };
   }
-  return { status: "active", reason: "trusted-hook-receipt-present", lastHookAt: receipt.lastHookAt };
+  const result = { status: "active", reason: "trusted-hook-receipt-present", lastHookAt: receipt.lastHookAt };
+  if (state.mode === "pp") result.mode = state.mode;
+  return result;
 }
 
 function parseArgs(argv) {
