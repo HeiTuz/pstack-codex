@@ -1,5 +1,7 @@
 # pstack for Codex
 
+[![CI](https://github.com/HeiTuz/pstack-codex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HeiTuz/pstack-codex/actions/workflows/ci.yml)
+
 [한국어 안내](README.ko.md) · [Upstream updates](UPSTREAM.md) · [Skill guide](plugins/pstack-codex/skills/poteto-help/SKILL.md)
 
 Use Lauren Tan’s [pstack](https://github.com/cursor/plugins/tree/main/pstack) workflows in Codex. Give the agent a goal and a check it can run. Poteto Mode selects a playbook and reads the relevant skills as it works.
@@ -40,7 +42,8 @@ The official source marks 59 skills for explicit invocation. Only `$setup-pstack
 
 - Installation registers the plugin. It does not install custom agent profiles, schedule tasks, select a model or authorize writes to GitHub.
 - **Session hooks are optional.** Review [the four events](plugins/pstack-codex/hooks/hooks.json) and their [Node.js handlers](plugins/pstack-codex/hooks/scripts) before granting trust in Codex. A leading `$poteto-mode` activates the mode for that turn. Trusted hooks can retain it for the same session and working directory for up to 30 days from activation. Send `disable $poteto-mode` by itself to clear it. Without a hook receipt, repeat the invocation as needed. The hook stores hashed session and path identifiers, event type and timestamps in plugin data. Prompt text is never written.
-- [Optional profiles](plugins/pstack-codex/skills/setup-pstack/SKILL.md) manage a delegate and a read-only comment reviewer. They inherit current settings by default. The setup tool checks existing TOML files with Python 3.11+. Project and user profiles are separate. Removing the plugin leaves profiles in place. Use `$setup-pstack` first if you want to remove owned profiles.
+- [Optional profiles](plugins/pstack-codex/skills/setup-pstack/SKILL.md) provide `pstack-poteto-agent` for delegated work and `pstack-comment-sicko` for comment reviews. Both inherit the parent model and reasoning effort by default. The setup tool checks existing TOML files with Python 3.11+. Project and user profiles are separate. Removing the plugin leaves profiles in place. Use `$setup-pstack` first if you want to remove owned profiles.
+- The reviewer proposes edits only. [Codex CLI 0.178.0 preserves parent sandbox permissions](https://github.com/openai/codex/blob/1009efd55b938f3e7c7e04d2ca19e4e54b2d389d/codex-rs/core/src/agent/role_tests.rs#L392-L429). When file writes must be blocked, start the parent with `codex --sandbox read-only --ask-for-approval never` before requesting the review.
 - The parent checks permissions before delegation, commits, pushes, messages or merges. Missing capabilities limit what can be verified. See [Codex runtime rules](plugins/pstack-codex/skills/poteto-mode/references/codex-agent-runtime.md).
 - Optional helpers have their own prerequisites. The PR watcher uses Bun, a frozen dependency lock and authenticated GitHub CLI access. Statechart uses Node.js 22.18+ on the 22.x line or 23.6+, or a supported Bun or Deno runtime. Live checks require TLC with Java or Lean 4.34.1. See [tool lookup and downloads](plugins/pstack-codex/skills/statechart/SKILL.md) before using them.
 

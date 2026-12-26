@@ -4,6 +4,18 @@ The source of truth for core workflows is [cursor/plugins/pstack](https://github
 
 ## Check for changes
 
+[CI](https://github.com/HeiTuz/pstack-codex/actions/workflows/ci.yml) runs on pull requests and pushes to `main`. To compare the current Cursor revision with the pin from GitHub, select **Run workflow** on the CI page. Open **Compare with the latest Cursor revision** in the core job for the diff summary. A newer revision is informational. The workflow has read-only repository access and leaves the pin and installation unchanged.
+
+All three triggers run the regression checks below.
+
+| Job | What it verifies |
+| --- | --- |
+| Core, profiles and Codex installation | Node and Python tests, mapped files against the pinned tree, both plugins, the two profile files and hook fixtures in a temporary home |
+| PR watcher | Type checking and tests against simulated GitHub responses |
+| Statechart, TLC, Lean and rendering | Live TLC and Lean checks using checksum-verified tools, diagram rendering and Mermaid parsing |
+
+CI uses no Codex login or model calls. Test agent behavior and effective file permissions in a live Codex session when changing profiles or Codex versions.
+
 Use a clean Git checkout, Git 2.39+, Python 3.11+, Node.js 22.18+ and npm. The sync commands need network access to the public Cursor repository. No GitHub token, additional remote or npm dependency is required.
 
 ```sh

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -16,6 +16,32 @@ const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const cli = (...args) => JSON.parse(execFileSync('codex', ['plugin', ...args, '--json'], {
   cwd: sandbox, env, timeout: 60000, encoding: 'utf8'
 }));
+
+function checkProfiles(pluginRoot) {
+  const setup = join(pluginRoot, 'skills/setup-pstack/scripts/manage-agents.mjs');
+  const run = action => JSON.parse(execFileSync(process.execPath, [
+    setup, action, '--scope', 'user', '--user-home', sandbox, '--project-root', join(sandbox, 'market')
+  ], { cwd: sandbox, env, timeout: 30000, encoding: 'utf8' }));
+  const names = ['pstack-comment-sicko', 'pstack-poteto-agent'];
+  const receipt = join(env.CODEX_HOME, 'pstack-codex-agent-receipt.json');
+  const installed = run('install');
+  assert.equal(installed.status, 'installed');
+  assert.equal(installed.scope, 'user');
+  assert.deepEqual(json(receipt).files, installed.files);
+  assert.equal(installed.files.length, names.length);
+  for (const file of installed.files) assert.equal(file.model_policy.status, 'inherited');
+  const { records, duplicates } = run('scan');
+  assert.deepEqual(duplicates, []);
+  assert.deepEqual(records.map(r => r.name).sort(), names);
+  for (const record of records) {
+    assert.equal(record.scope, 'user');
+    assert.equal(record.file, join(env.CODEX_HOME, 'agents', record.name + '.toml'));
+  }
+  assert.equal(run('uninstall').status, 'uninstalled');
+  assert.equal(existsSync(receipt), false);
+  assert.deepEqual(run('scan').records, []);
+  console.log('Isolated profile setup, TOML scan and removal passed:', names.join(', '));
+}
 
 // Start a fresh local registry scan. No login, thread, model request or prompt.
 async function registry() {
@@ -90,6 +116,7 @@ try {
   assert.deepEqual(registered.map(h => h.eventName).sort(), ['sessionEnd', 'sessionStart', 'subagentStart', 'userPromptSubmit']);
   console.log('Registered hooks:', registered.map(h => h.eventName + '=' + h.trustStatus).join(' '));
   const pluginRoot = join(env.CODEX_HOME, 'plugins/cache', market, ids[0], installed.find(i => i.name === ids[0]).version);
+  checkProfiles(pluginRoot);
   const handler = join(pluginRoot, 'hooks/scripts/poteto-mode-state.mjs');
   const submit = prompt => execFileSync(process.execPath, [handler], {
     env: { ...env, PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: join(sandbox, 'fixture') },
