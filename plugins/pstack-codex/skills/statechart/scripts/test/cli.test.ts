@@ -279,7 +279,7 @@ function startCommand(
   );
 }
 
-async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(
+async function signalWhile<T extends { dir: string; reached: () => boolean }>(
   signal: NodeJS.Signals,
   setup: (fakes: string) => T & { java?: string },
 ) {
@@ -292,8 +292,11 @@ async function signalWhile<T extends { dir: string; reached: (parent: string) =>
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
   const closed = once(child, "close");
   const end = Date.now() + 60_000;
-  while (!phase.reached(parent))
+  while (!phase.reached()) {
+    assert.equal(child.exitCode, null, stderr || "The command exited before reaching the phase.");
     assert.ok(Date.now() < end, "The command did not reach the phase.");
+    await sleep(5);
+  }
   child.kill(signal);
   const [status] = await closed;
   assert.equal(stderr, `${signal} stopped the check, so the command wrote nothing.\n`);
@@ -481,18 +484,30 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
     `${signal} while the command writes its files stops it, and it writes nothing`,
     { timeout: 60_000 },
     () =>
-      signalWhile(signal, () => ({
-        dir: gridCase(150),
-        reached: (parent) => {
-          for (const f of fs.readdirSync(parent, { recursive: true, encoding: "utf8" }))
-            if (
-              path.basename(f) === "chart.mmd" &&
-              fs.statSync(path.join(parent, f), { throwIfNoEntry: false })?.size
-            )
-              return true;
-          return false;
-        },
-      })),
+      signalWhile(signal, (fakes) => {
+        const dir = gridCase(150);
+        const writing = path.join(fakes, "writing");
+        // Hold the worker after a real write so the test cannot race the draft rename.
+        fs.writeFileSync(
+          path.join(dir, "view.mjs"),
+          `import fs from "node:fs";
+import path from "node:path";
+const chart = path.join(process.argv[3], "draft", "chart.mmd");
+const { writeSync } = fs;
+fs.writeSync = (...args) => {
+  const bytes = writeSync(...args);
+  if (bytes && fs.statSync(chart, { throwIfNoEntry: false })?.size) {
+    fs.writeSync = writeSync;
+    fs.writeFileSync(${JSON.stringify(writing)}, "");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+    throw new Error("Timed out waiting for the interrupt");
+  }
+  return bytes;
+};
+`,
+        );
+        return { dir, reached: () => fs.existsSync(writing) };
+      }),
   );
 }
 
