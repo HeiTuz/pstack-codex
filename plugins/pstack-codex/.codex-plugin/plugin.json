@@ -1,6 +1,6 @@
 {
   "name": "pstack-codex",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Engineering workflows by Lauren Tan, adapted from cursor/plugins/pstack for Codex.",
   "author": {
     "name": "HeiTuz",

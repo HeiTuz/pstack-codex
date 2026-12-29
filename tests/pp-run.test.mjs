@@ -230,3 +230,14 @@ test("blocked plugin writes use private temporary storage without forking the re
   assert.match(refuses("status"), /non-private/);
   assert.deepEqual(await fs.readdir(cwd), []);
 });
+
+test("PP routes independent work to the bundled Swarm before implementation", async () => {
+  const dir = path.dirname(script);
+  const pp = await fs.readFile(path.resolve(dir, "../SKILL.md"), "utf8");
+  const link = pp.match(/\[Swarm\]\(([^)]+)\)/);
+  assert.ok(link && link.index > pp.indexOf("**Define done."));
+  assert.ok(link.index < pp.indexOf("**Improve and test."));
+  const swarm = await fs.readFile(path.resolve(dir, "..", link[1]), "utf8");
+  assert.match(swarm, /^name: swarm$/m);
+  assert.match(pp, /Only the parent writes the PP checkpoint/);
+});
