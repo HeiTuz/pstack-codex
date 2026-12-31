@@ -40,8 +40,17 @@ function condition(label, index) {
 }
 
 export function start(args) {
-  const independent = args[0] === "--independent";
-  const [goal, ...labels] = args.slice(independent ? 1 : 0).map(text);
+  let independent = false;
+  let index = 0;
+  while (args[index]?.startsWith("--")) {
+    const flag = args[index++];
+    if (flag === "--") break;
+    if (flag === "--playbook") {
+      choice(args[index++], ["shipping", "autopilot-full", "autopilot-stack"]);
+    } else if (flag !== "--independent") throw Error("Unknown start option. Run help.");
+    independent = true;
+  }
+  const [goal, ...labels] = args.slice(index).map(text);
   if (!labels.length || new Set(labels).size !== labels.length) throw Error("Supply a goal and distinct completion checks.");
   return { state: "active", goal, revision: 1, independent, checks: labels.map(condition),
     metrics: [], review: null, next: null };
@@ -74,8 +83,10 @@ export function outstanding(run) {
   for (const [kind, rows] of [["check", run.checks], ["metric", run.metrics]]) {
     for (const row of rows) if (row.status !== "pass") gaps.push(`${kind} ${row.id} ${row.status}`);
   }
-  if (run.review?.status !== "pass") {
-    gaps.push(`${run.independent ? "independent " : ""}review ${run.review?.status ?? "pending"}`);
+  const review = run.review;
+  if (review?.status !== "pass" || (run.independent && review.kind !== "independent")) {
+    const status = review?.status === "fail" ? "fail" : "pending";
+    gaps.push(`${run.independent ? "independent " : ""}review ${status}`);
   }
   return gaps;
 }
@@ -92,7 +103,7 @@ export function update(run, op, argv, execution) {
   const arity = {
     enqueue: Math.max(2, args.length), claim: 2, unblock: 1, block: 3, complete: 3, release: 3,
     add: 1, change: 3, note: 2, pause: 2, resume: 0, baseline: 5,
-    measure: 3, check: 3, verify: 2, review: 3, finish: 0 };
+    measure: 3, check: 3, verify: 2, review: 3, "require-independent": 0, finish: 0 };
   if (arity[op] !== args.length) throw Error("Unknown action or incorrect arguments. Run help.");
   if (run.state !== (op === "resume" ? "paused" : "active")) throw Error(`Run is ${run.state}. Read status first.`);
   switch (op) {
@@ -208,6 +219,10 @@ export function update(run, op, argv, execution) {
       const result = execution ? `${check.status} exit ${check.exit ?? "unavailable"}` : check.status;
       return [check.label, "revision " + run.revision, check.evidence, result];
     }
+    case "require-independent":
+      run.independent = true;
+      if (run.review?.kind === "self") invalidateReview(run);
+      return ["independent review required", "revision " + run.revision, run.goal, run.review?.status ?? "pending"];
     case "review": {
       const kind = choice(a, run.independent ? ["independent"] : ["independent", "self"]);
       const status = choice(b, ["pass", "fail"]);

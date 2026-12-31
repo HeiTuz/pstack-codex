@@ -13,7 +13,8 @@ import { syncBacklog, markDone } from "./backlog.mjs";
 
 const help = `Run in the original working directory with the command prefix from the trusted $pp hook.
   status [id] | list | log [id]                 Read local progress or the decision TSV
-  start [--independent] GOAL CHECK [CHECK...]   One active run per session and directory
+  start [--independent] [--playbook shipping|autopilot-full|autopilot-stack] GOAL CHECK [CHECK...]
+  require-independent                           Require independent review for this run
   add CHECK                                     Append a completion condition
   baseline LABEL higher|lower BEFORE TARGET|improve EVIDENCE
   measure METRIC_ID VALUE EVIDENCE
