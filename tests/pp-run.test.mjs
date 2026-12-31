@@ -74,6 +74,72 @@ test("activation is idle, a failed executable blocks finish and a fix requires f
   assert.deepEqual(await fs.readdir(cwd), []);
 });
 
+test("delivery playbooks require independent review even without an explicit user flag", async t => {
+  const { ok, refuses } = await fixture(t);
+  refuses("start", "--playbook", "shiping", "ship changes", "verified");
+  refuses("start", "--playbook", "shipping", "missing checks");
+  refuses("start", "--indepedent", "wrong option", "verified");
+  for (const name of ["shipping", "autopilot-full", "autopilot-stack"]) {
+    const run = ok("start", "--playbook", name, "ship changes", "verified");
+    assert.equal(run.independent, true);
+    assert.equal(run.goal, "ship changes");
+    ok("check", "1", "pass", "checked head");
+    refuses("review", "self", "pass", "author");
+    assert.match(refuses("finish"), /independent review pending/);
+    ok("review", "independent", "pass", "reviewer verified head");
+    assert.equal(ok("finish").state, "done");
+  }
+});
+
+test("tightening review drops self approval, preserves checks and survives resume", async t => {
+  const { ok, refuses } = await fixture(t);
+  ok("start", "local change", "behavior");
+  ok("check", "1", "pass", "observed behavior");
+  ok("review", "self", "pass", "author inspected result");
+  refuses("require-independent", "false");
+  const strict = ok("require-independent");
+  assert.equal(strict.independent, true);
+  assert.equal(strict.review, null);
+  assert.equal(strict.checks[0].status, "pass");
+  assert.match(refuses("finish"), /independent review pending/);
+  ok("review", "independent", "pass", "reviewer checked target");
+  ok("pause", "waiting", "check state");
+  refuses("require-independent");
+  assert.equal(ok("resume").review, null);
+  ok("check", "1", "pass", "rechecked");
+  refuses("review", "self", "pass", "fallback");
+  ok("review", "independent", "pass", "fresh review");
+  assert.equal(ok("finish").state, "done");
+  refuses("require-independent");
+});
+
+test("a current independent pass survives escalation, but new evidence and failures require fresh review", async t => {
+  const { ok, refuses } = await fixture(t);
+  ok("start", "verify package", "green suite");
+  ok("check", "1", "pass", "first suite");
+  const approved = ok("review", "independent", "pass", "reviewer verified package");
+  assert.deepEqual(ok("require-independent").review, approved.review);
+  assert.deepEqual(ok("require-independent").review, approved.review);
+  assert.equal(ok("check", "1", "pass", "new suite").review, null);
+  refuses("finish");
+  ok("review", "independent", "pass", "updated evidence");
+  assert.equal(ok("change", "alter package", "new target", "source").review, null);
+  ok("check", "1", "pass", "latest suite");
+  refuses("review", "self", "pass", "fallback");
+  ok("review", "independent", "pass", "verified latest package");
+  assert.equal(ok("finish").state, "done");
+});
+
+test("escalation cannot clear a failed self review", async t => {
+  const { ok, refuses } = await fixture(t);
+  ok("start", "verify package", "green suite");
+  ok("check", "1", "pass", "suite");
+  ok("review", "self", "fail", "missing files");
+  assert.equal(ok("require-independent").review.status, "fail");
+  refuses("review", "independent", "pass", "same revision");
+  refuses("finish");
+});
+
 test("measurements keep the original baseline and block regressions and stale reviews", async t => {
   const { ok, refuses, exec } = await fixture(t);
   ok("start", "reduce latency", "all tests green");
@@ -386,4 +452,19 @@ test("auto-merge advances the project backlog while a blocked item stays open", 
   assert.equal(git("rev-parse", "HEAD^2"), merge[3]);
   await fs.writeFile(todos, "1. [x] endpoint\n2. [ ] changed\n3. [ ] integration\n");
   refuses("claim", "todo-2", "writer");
+});
+
+test("stopping a hillclimb below target preserves the unmet condition across pickup", async t => {
+  const { ok, refuses } = await fixture(t);
+  ok("start", "reduce latency", "correct response");
+  ok("baseline", "median ms", "lower", "80", "50", "fixed workload");
+  ok("measure", "1", "60", "last worthwhile attempt");
+  ok("check", "1", "pass", "valid response");
+  refuses("finish");
+  assert.equal(ok("pause", "marginal returns", "reassess remaining gap").state, "paused");
+  refuses("finish");
+  const resumed = ok("resume");
+  assert.equal(resumed.metrics[0].target, 50);
+  assert.equal(resumed.metrics[0].status, "pending");
+  refuses("finish");
 });
