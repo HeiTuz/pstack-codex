@@ -59,8 +59,18 @@ function renew(run) {
     ({ id, label, direction, before, target, source, status: "pending" }));
 }
 
+export function ready(run) {
+  if (run.state !== "active") return [];
+  const tasks = run.tasks ?? [];
+  const done = new Set(tasks.filter(t => t.status === "done").map(t => t.id));
+  return tasks.filter(t => t.status === "queued" && t.deps.every(id => done.has(id))).map(t => t.id);
+}
+
 export function outstanding(run) {
   const gaps = [];
+  for (const task of run.tasks ?? []) {
+    if (task.status !== "done") gaps.push(`task ${task.id} ${task.status}`);
+  }
   for (const [kind, rows] of [["check", run.checks], ["metric", run.metrics]]) {
     for (const row of rows) if (row.status !== "pass") gaps.push(`${kind} ${row.id} ${row.status}`);
   }
@@ -71,7 +81,7 @@ export function outstanding(run) {
 }
 
 function requireReady(run, includeReview) {
-  const gaps = outstanding(run).filter(gap => includeReview || !gap.includes("review"));
+  const gaps = outstanding(run).filter(gap => includeReview || !/^(independent )?review /.test(gap));
   if (gaps.length) throw Error(`Still open: ${gaps.join(", ")}.`);
 }
 
@@ -79,11 +89,57 @@ function requireReady(run, includeReview) {
 export function update(run, op, argv, execution) {
   const args = argv.map(text);
   const [a, b, c, d, e] = args;
-  const arity = { add: 1, change: 3, note: 2, pause: 2, resume: 0, baseline: 5,
+  const arity = {
+    enqueue: Math.max(2, args.length), claim: 2, unblock: 1, block: 3, complete: 3, release: 3,
+    add: 1, change: 3, note: 2, pause: 2, resume: 0, baseline: 5,
     measure: 3, check: 3, verify: 2, review: 3, finish: 0 };
   if (arity[op] !== args.length) throw Error("Unknown action or incorrect arguments. Run help.");
   if (run.state !== (op === "resume" ? "paused" : "active")) throw Error(`Run is ${run.state}. Read status first.`);
   switch (op) {
+    case "enqueue": {
+      const tasks = run.tasks ??= [];
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(a)) throw Error("Invalid task ID.");
+      if (tasks.some(t => t.id === a)) throw Error("Duplicate task ID.");
+      // Edges only point to earlier entries, so a cycle cannot be inserted.
+      const deps = [...new Set(args.slice(2))];
+      if (deps.some(id => !tasks.some(t => t.id === id))) throw Error("Unknown dependency.");
+      tasks.push({ id: a, label: b, deps, status: "queued" });
+      invalidateReview(run);
+      return [a, b, deps.join(", ") || "no dependencies", "queued"];
+    }
+    case "unblock":
+    case "block":
+    case "claim":
+    case "release":
+    case "complete": {
+      const task = run.tasks?.find(t => t.id === a);
+      if (!task) throw Error("Unknown task ID.");
+      if (op === "unblock") {
+        if (task.status !== "blocked") throw Error("Task is not blocked.");
+        task.status = "queued";
+        delete task.reason;
+        return [a, "retry", task.label, task.status];
+      }
+      if (op === "claim") {
+        if (!ready(run).includes(a)) throw Error("Task is not ready.");
+        task.owner = b;
+        task.status = "claimed";
+        return [a, b, task.label, task.status];
+      }
+      if (task.status !== "claimed" || task.owner !== b) throw Error("No matching owner for this claim.");
+      if (op === "block") {
+        task.status = "blocked";
+        task.reason = c;
+        delete task.owner;
+      } else if (op === "release") {
+        delete task.owner;
+        task.status = "queued";
+      } else {
+        task.evidence = c;
+        task.status = "done";
+      }
+      return [a, b, c, task.status];
+    }
     case "add": {
       if (run.checks.some(x => x.label === a)) throw Error("Duplicate check.");
       run.checks.push(condition(a, run.checks.length));

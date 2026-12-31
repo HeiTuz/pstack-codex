@@ -6,7 +6,10 @@ import { DatabaseSync } from "node:sqlite";
 import { hookStatus } from "../../../scripts/poteto-hook-status.mjs";
 import { hashValue, projectFingerprint, sessionKey } from "../../../hooks/scripts/poteto-mode-state.mjs";
 import { locate } from "./storage.mjs";
-import { outstanding, positive, start, update } from "./work.mjs";
+import { outstanding, ready, positive, start, update } from "./work.mjs";
+
+import { integrate } from "./merge.mjs";
+import { syncBacklog, markDone } from "./backlog.mjs";
 
 const help = `Run in the original working directory with the command prefix from the trusted $pp hook.
   status [id] | list | log [id]                 Read local progress or the decision TSV
@@ -18,6 +21,10 @@ const help = `Run in the original working directory with the command prefix from
   verify CHECK_ID EVIDENCE -- PROGRAM [ARG...]  Execute once, record exit status
   check CHECK_ID pass|fail|blocked EVIDENCE     Record an observation
   review independent|self pass|fail EVIDENCE
+  backlog | block ID OWNER REASON | unblock ID
+  merge ID OWNER FULL_SHA -- PROGRAM [ARG...]
+  enqueue ID LABEL [DEP_ID ...] | claim ID OWNER
+  release ID OWNER REASON | complete ID OWNER EVIDENCE
   note NEXT EVIDENCE | pause REASON NEXT | resume [id] | finish
 Keep only concise non-sensitive summaries and pointers. Never supply secrets or raw prompts.`;
 
@@ -51,7 +58,7 @@ function save(db, run, op, cells) {
   run.seq = db.prepare("INSERT INTO decisions(run,ts,phase,decision,why,evidence,result) VALUES(?,?,?,?,?,?,?)")
     .run(run.id, ts, op, ...cells).lastInsertRowid;
   db.prepare("UPDATE runs SET state=?,seq=?,body=? WHERE id=?").run(run.state, run.seq, body, run.id);
-  return { ...run, updated: ts, outstanding: outstanding(run) };
+  return { ...run, updated: ts, ready: ready(run), outstanding: outstanding(run) };
 }
 
 function write(db, op, args, verified) {
@@ -68,13 +75,33 @@ function write(db, op, args, verified) {
       run = read(db, op === "resume" && args.length ? args.shift() : undefined);
       if (!run) throw Error("No run. Use start for a new task.");
       if (verified && run.seq !== verified.seq) throw Error("Run changed during verification. Discarded stale result. Recheck status.");
-      cells = update(run, op, args, verified?.execution);
+      if (run.state !== "active" && op !== "resume") throw Error(`Run is ${run.state}. Read status first.`);
+      const sync = () => syncBacklog(run, (id, label) => update(run, "enqueue", [id, label]));
+      if (run.backlog && ["claim", "complete", "merge", "finish"].includes(op)) {
+        if (sync().length && op === "finish") throw Error("New backlog items. Run backlog before finishing.");
+      }
+      if (op === "backlog") {
+        if (args.length || run.state !== "active") throw Error("Use backlog on an active run.");
+        const added = sync();
+        run.backlog = true;
+        cells = ["sync", "todos.md", String(added.length), "imported"];
+      } else if (op === "merge") {
+        cells = update(run, "complete", args);
+        update(run, "change", ["merge", args[0], args[2]]);
+        verified.apply();
+      } else {
+        cells = update(run, op, args, verified?.execution);
+      }
     }
     const result = save(db, run, op, cells);
     db.exec("COMMIT");
+    if (op === "complete" || op === "merge") {
+      const task = run.tasks.find(t => t.id === args[0].trim());
+      if (task.backlog) markDone(task);
+    }
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }
@@ -89,7 +116,7 @@ function view(db, op, args, storage) {
     return print(rows.map(({ id, state, body }) => ({ id, state, goal: JSON.parse(body).goal })));
   }
   const run = db && read(db, args[0]);
-  if (op === "status") return print(run ? { ...run, storage, outstanding: outstanding(run) } : { state: "empty" });
+  if (op === "status") return print(run ? { ...run, storage, ready: ready(run), outstanding: outstanding(run) } : { state: "empty" });
   if (!run) throw Error("No decisions to export.");
   const fields = ["ts", "phase", "decision", "why", "evidence", "result"];
   const cell = s => s.replace(/[\t\r\n]/g, " ").replace(/^[=+@-]/, "'$&");
@@ -125,6 +152,14 @@ async function main(argv) {
   const db = openStore(file, reading);
   try {
     if (reading) return view(db, op, args, storage);
+    if (op === "merge") {
+      const run = read(db);
+      if (!run) throw Error("No active run.");
+      update(structuredClone(run), "complete", args.slice(0, 3));
+      const result = await integrate(args, run.backlog, requireActive, (values, apply) =>
+        write(db, op, values, { seq: run.seq, apply }));
+      return print({ ...result, storage });
+    }
     if (op !== "verify") return print({ ...write(db, op, args), storage });
 
     const [id, evidence, separator, program, ...params] = args;
