@@ -241,3 +241,149 @@ test("PP routes independent work to the bundled Swarm before implementation", as
   assert.match(swarm, /^name: swarm$/m);
   assert.match(pp, /Only the parent writes the PP checkpoint/);
 });
+
+test("PP tracks dependencies and preserves exclusive claims across pause and resume", async t => {
+  const { ok, refuses } = await fixture(t);
+  ok("start", "ship report", "report verified");
+  refuses("enqueue", "report", "assemble report", "data");
+  ok("enqueue", "data", "collect rows");
+  refuses("enqueue", "data", "replace rows");
+  ok("enqueue", "copy", "write summary");
+  ok("enqueue", "report", "assemble report", "data", "copy");
+  assert.deepEqual(ok("status").ready, ["data", "copy"]);
+  refuses("claim", "report", "parent");
+  ok("claim", "data", "worker1");
+  refuses("claim", "data", "worker2");
+  refuses("release", "data", "worker2", "wrong owner");
+  refuses("complete", "data", "worker2", "wrong owner");
+  ok("pause", "waiting for source", "check worker");
+  assert.deepEqual(ok("status").ready, []);
+  refuses("claim", "copy", "parent");
+  ok("resume");
+  assert.deepEqual(ok("status").ready, ["copy"]);
+  ok("release", "data", "worker1", "worker stopped");
+  ok("claim", "data", "worker2");
+  refuses("complete", "data", "worker1", "stale result");
+  ok("complete", "data", "worker2", "rows.csv");
+  refuses("claim", "report", "parent");
+  ok("claim", "copy", "parent");
+  ok("complete", "copy", "parent", "summary.md");
+  assert.deepEqual(ok("status").ready, ["report"]);
+  ok("claim", "report", "parent");
+  assert.deepEqual(ok("status").ready, []);
+  ok("check", "1", "pass", "report inspected");
+  assert.match(refuses("finish"), /task report claimed/);
+  ok("complete", "report", "parent", "report.md");
+  refuses("claim", "report", "worker1");
+  ok("check", "1", "pass", "report verified");
+  ok("review", "self", "pass", "checked rows and summary");
+  assert.equal(ok("finish").state, "done");
+});
+
+test("concurrent claims have a single winner and pending review tasks block review", async t => {
+  const { execFile } = await import("node:child_process");
+  const { ok, refuses, args, cwd, env } = await fixture(t);
+  ok("start", "inspect", "inspection");
+  ok("enqueue", "review", "inspect files");
+  ok("check", "1", "pass", "files present");
+  assert.match(refuses("review", "self", "pass", "premature"), /task review queued/);
+  const results = await Promise.all(["one", "two"].map(owner => new Promise(resolve => {
+    execFile(process.execPath, [...args, "claim", "review", owner], { cwd, env },
+      (error, stdout, stderr) => resolve({ owner, error, stderr }));
+  })));
+  const winners = results.filter(r => !r.error);
+  assert.equal(winners.length, 1);
+  assert.match(results.find(r => r.error).stderr, /not ready/);
+  assert.equal(ok("status").tasks[0].owner, winners[0].owner);
+});
+
+async function mergeFixture(t, conflict = false) {
+  const { cwd, root, ok, refuses } = await fixture(t);
+  function git(...args) {
+    const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  const file = path.join(cwd, "base.txt");
+  git("init", "-b", "target");
+  git("config", "user.name", "PP Test");
+  git("config", "user.email", "pp@example.invalid");
+  git("config", "commit.gpgSign", "false");
+  git("config", "core.hooksPath", path.join(root, "empty-hooks"));
+  await fs.writeFile(file, "base\n");
+  git("add", "base.txt");
+  git("commit", "-m", "base");
+  git("switch", "-c", "worker");
+  await fs.writeFile(path.join(cwd, conflict ? "base.txt" : "worker.txt"), "worker\n");
+  git("add", ".");
+  git("commit", "-m", "worker result");
+  const sha = git("rev-parse", "HEAD");
+  git("switch", "target");
+  await fs.writeFile(file, "parent\n");
+  git("commit", "-am", "parent result");
+  const head = git("rev-parse", "HEAD");
+  ok("start", "integrate worker", "combined changes verified");
+  ok("enqueue", "api", "implement endpoint");
+  ok("claim", "api", "worker1");
+  const merge = ["merge", "api", "worker1", sha, "--", process.execPath, "-e"];
+  async function preserved(content = "parent\n") {
+    assert.equal(git("rev-parse", "HEAD"), head);
+    assert.equal(git("branch", "--show-current"), "target");
+    assert.equal(await fs.readFile(file, "utf8"), content);
+    await assert.rejects(fs.stat(path.join(cwd, "worker.txt")), { code: "ENOENT" });
+    assert.equal(ok("status").tasks[0].status, "claimed");
+  }
+  return { git, file, ok, refuses, merge, preserved, head, sha, root };
+}
+
+test("PP merges the tested combination only after a clean, successful retry", async t => {
+  const { git, file, ok, refuses, merge, preserved, head, sha, root } = await mergeFixture(t);
+  const marker = path.join(root, "verification-ran");
+  const verify = `
+    const fs = require("node:fs");
+    const assert = require("node:assert/strict");
+    assert.equal(fs.readFileSync("base.txt", "utf8"), "parent\\n");
+    assert.equal(fs.readFileSync("worker.txt", "utf8"), "worker\\n");
+    fs.writeFileSync(process.argv[1], "verified");
+  `;
+  await fs.writeFile(file, "local edit\n");
+  refuses(...merge, verify, marker);
+  await preserved("local edit\n");
+  await assert.rejects(fs.stat(marker), { code: "ENOENT" });
+  await fs.writeFile(file, "parent\n");
+  refuses(...merge, verify + "process.exit(3)", marker);
+  assert.equal(await fs.readFile(marker, "utf8"), "verified");
+  await preserved();
+  assert.equal(git("status", "--porcelain"), "");
+  ok(...merge, verify, marker);
+  assert.equal(git("rev-parse", "HEAD^1"), head);
+  assert.equal(git("rev-parse", "HEAD^2"), sha);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(ok("status").tasks[0].status, "done");
+});
+
+test("PP leaves the target and claim intact after a merge conflict", async t => {
+  const { git, refuses, merge, preserved } = await mergeFixture(t, true);
+  refuses(...merge, "process.exit(0)");
+  await preserved();
+  assert.equal(git("status", "--porcelain"), "");
+  assert.doesNotMatch(git("worktree", "list", "--porcelain"), /detached/);
+});
+
+test("auto-merge advances the project backlog while a blocked item stays open", async t => {
+  const { git, file, ok, merge, refuses } = await mergeFixture(t);
+  const todos = path.join(path.dirname(file), "todos.md");
+  await fs.writeFile(todos, "1. [ ] endpoint\n2. [ ] docs\n");
+  ok("backlog");
+  ok("claim", "todo-2", "writer");
+  ok("block", "todo-2", "writer", "waiting on endpoint");
+  ok("claim", "todo-1", "worker");
+  await fs.appendFile(todos, "3. [ ] integration\n");
+  const result = ok("merge", "todo-1", "worker", ...merge.slice(3), "process.exit(0)");
+  assert.deepEqual(result.ready, ["todo-3"]);
+  assert.equal(await fs.readFile(todos, "utf8"), "1. [x] endpoint\n2. [ ] docs\n3. [ ] integration\n");
+  assert.deepEqual(ok("unblock", "todo-2").ready, ["todo-2", "todo-3"]);
+  assert.equal(git("rev-parse", "HEAD^2"), merge[3]);
+  await fs.writeFile(todos, "1. [x] endpoint\n2. [ ] changed\n3. [ ] integration\n");
+  refuses("claim", "todo-2", "writer");
+});
